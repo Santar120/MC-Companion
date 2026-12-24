@@ -95,6 +95,30 @@ public final class AutoCoordinator {
                 state.setCoordinatorMode(AutoCoordinatorMode.IDLE);
                 return true;
             }
+            case LOADOUT -> {
+                // Head home to equip the job loadout, then resume the job.
+                final DesignatedArea.Area home = areas.find(DesignatedArea.Type.HOME);
+                if (home == null) {
+                    // No home designated — can't equip; just resume the job.
+                    state.setCoordinatorMode(AutoCoordinatorMode.IDLE);
+                    return false;
+                }
+                final Vec3 target = Vec3.atCenterOf(home.center());
+                if (face.position().distanceToSqr(target) <= HOME_REACH * HOME_REACH) {
+                    // Arrived home — equip the loadout for the current job.
+                    final String jobId = state.getCurrentJob() != null
+                        ? state.getCurrentJob().id() : "idle";
+                    com.example.companion.job.JobLoadout.equip(level, face, areas, jobId);
+                    state.setCoordinatorMode(AutoCoordinatorMode.IDLE);
+                    LOGGER.info("Coordinator: equipped loadout for job '{}'", jobId);
+                    return true;
+                }
+                // Navigate toward home.
+                if (brain.getNavigation().isDone() || brain.getNavigation().getPath() == null) {
+                    brain.getNavigation().moveTo(target.x, target.y, target.z, 1.0);
+                }
+                return true;
+            }
             case HEADING_HOME -> {
                 final DesignatedArea.Area home = areas.find(DesignatedArea.Type.HOME);
                 if (home == null) {

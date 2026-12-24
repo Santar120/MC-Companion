@@ -38,6 +38,12 @@ public final class JobOrchestrator {
         // keep working while the player is away); release them for idle/guard/follow.
         updateChunkLoading(state, companion, job);
 
+        // Job-aware loadout: when switching to a job that needs specific gear (quarry/fish/farm),
+        // head home to equip the right loadout (and stash the rest) before starting the job.
+        if (job == Job.QUARRY || job == Job.FISH || job == Job.FARM) {
+            state.setCoordinatorMode(com.example.companion.AutoCoordinatorMode.LOADOUT);
+        }
+
         // Start the job's autonomous process. Each job that does something gets a fresh instance;
         // idle needs none.
         state.setFishingJob(job == Job.FISH ? new FishingJob() : null);

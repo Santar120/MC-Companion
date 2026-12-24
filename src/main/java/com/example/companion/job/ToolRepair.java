@@ -7,15 +7,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * Tool repair: when a diamond or iron tool is on its last hit point (near breaking), the companion
- * repairs it at an anvil using the matching repair material — diamonds for diamond tools, iron
- * ingots for iron tools. Cobblestone/wood tools are too cheap to repair, so they're just remade
- * (not repaired).
+ * Tool repair: when a diamond or iron <b>metal tool</b> is on its last hit point (near breaking),
+ * the companion repairs it at an anvil using the matching repair material — diamonds for diamond
+ * tools, iron ingots for iron tools. This covers <b>all</b> metal tools (pickaxes, hoes, swords,
+ * axes, shovels, armor), not just pickaxes — so a diamond hoe or iron sword gets repaired too.
  *
- * <p>This saves expensive tools: instead of discarding a nearly-broken diamond pick, the companion
- * spends a diamond to restore it. The anvil is the thematic repair block (it's where MC repairs
- * tools with materials); mechanically the companion consumes the repair material and resets the
- * tool's durability.</p>
+ * <p>Wood/stone/copper tools are too cheap to repair, so they're just remade (obliterated when
+ * broken, not repaired). Copper is redundant and cheap, so it's excluded. This saves expensive
+ * metal gear: instead of discarding a nearly-broken diamond pick (or hoe), the companion spends a
+ * diamond to restore it. The anvil is the thematic repair block; mechanically the companion
+ * consumes the repair material and resets the tool's durability.</p>
  */
 public final class ToolRepair {
 

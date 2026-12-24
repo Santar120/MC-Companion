@@ -16,5 +16,6 @@ public enum AutoCoordinatorMode {
     HEADING_HOME,
     DUMPING,
     SUPPLY_RUN,
-    RESTOCKING
+    RESTOCKING,
+    LOADOUT
 }
