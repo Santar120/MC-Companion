@@ -202,6 +202,18 @@ public final class CompanionAgent {
                 // player says "do you see the beds? you take that one" and the LLM calls this.
                 yield onServerThread(() -> designateBed());
             }
+            case "set_quarry_target" -> {
+                // Set the quarry target resource (iron/diamond/gold/etc.) so the companion mines
+                // the right Y-range. Conversation-driven: "we're looking for diamonds" -> diamond.
+                final String targetName = getStringArg(arguments, "target");
+                yield onServerThread(() -> {
+                    final var quarryJob = state.getQuarryingJob();
+                    if (quarryJob != null) {
+                        return quarryJob.setTarget(targetName);
+                    }
+                    return "No active quarry job. Set the quarry job first, then set the target.";
+                });
+            }
             case "peek" -> {
                 // Text "peek": a textual description of the immediate surroundings (positions,
                 // health, nearby entities). Gives the LLM concrete spatial facts without an image.
@@ -387,6 +399,16 @@ public final class CompanionAgent {
             }
             """));
         tools.add(toolSpec("designate_bed", "Set your respawn point to a nearby bed. Use when the player says 'do you see the beds? you take that one' or 'this is your bed'.", "{}"));
+        tools.add(toolSpec("set_quarry_target", "Set which resource you're quarrying for (iron, diamond, gold, copper, coal, lapis, redstone, emerald). Use when the player says 'we're looking for diamonds' or 'mine for iron'.",
+            """
+            {
+              "type": "object",
+              "properties": {
+                "target": { "type": "string", "description": "The target resource: 'iron', 'diamond', 'gold', 'copper', 'coal', 'lapis', 'redstone', or 'emerald'." }
+              },
+              "required": ["target"]
+            }
+            """));
         tools.add(toolSpec("peek", "Get a textual sense of your immediate surroundings (positions, health, nearby entities).", "{}"));
         tools.add(toolSpec("sight", "Take an actual screenshot of what you see and provide it as an image. Requires a vision-capable model.", "{}"));
         return tools;

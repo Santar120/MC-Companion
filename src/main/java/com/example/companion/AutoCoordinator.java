@@ -1,6 +1,7 @@
 package com.example.companion;
 
 import com.example.companion.job.DesignatedArea;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.phys.Vec3;
@@ -29,10 +30,14 @@ import org.slf4j.LoggerFactory;
 public final class AutoCoordinator {
     private static final Logger LOGGER = LoggerFactory.getLogger(AutoCoordinator.class);
 
-    /** How close (blocks) the companion must be to home to dump. */
+    /** How close (blocks) the companion must be to home to dump/restock. */
     private static final double HOME_REACH = 6.0;
     /** Inventory fullness (0-1) at which the companion decides to head home. */
     private static final double FULL_THRESHOLD = 0.9;
+    /** Torch count at/below which the companion restocks (while mining). */
+    private static final int LOW_TORCHES = 4;
+    /** Pickaxe count at/below which the companion restocks (while mining). */
+    private static final int LOW_PICKAXES = 1;
 
     private AutoCoordinator() {}
 
@@ -55,8 +60,35 @@ public final class AutoCoordinator {
                     // Inventory full — start heading home.
                     state.setCoordinatorMode(AutoCoordinatorMode.HEADING_HOME);
                     LOGGER.info("Coordinator: inventory full — heading home");
+                } else if (needsSupplies(face, state)) {
+                    // Torches/pickaxes low while mining — head home to restock.
+                    state.setCoordinatorMode(AutoCoordinatorMode.SUPPLY_RUN);
+                    LOGGER.info("Coordinator: supplies low — heading home to restock");
                 }
                 return state.getCoordinatorMode() != AutoCoordinatorMode.IDLE;
+            }
+            case SUPPLY_RUN -> {
+                final DesignatedArea.Area home = areas.find(DesignatedArea.Type.HOME);
+                if (home == null) {
+                    state.setCoordinatorMode(AutoCoordinatorMode.IDLE);
+                    return false;
+                }
+                final Vec3 target = Vec3.atCenterOf(home.center());
+                if (face.position().distanceToSqr(target) <= HOME_REACH * HOME_REACH) {
+                    state.setCoordinatorMode(AutoCoordinatorMode.RESTOCKING);
+                    LOGGER.info("Coordinator: arrived home — restocking");
+                    return true;
+                }
+                if (brain.getNavigation().isDone() || brain.getNavigation().getPath() == null) {
+                    brain.getNavigation().moveTo(target.x, target.y, target.z, 1.0);
+                }
+                return true;
+            }
+            case RESTOCKING -> {
+                // Grab torches/pickaxes from the home chests, then resume.
+                restock(level, face, areas, server);
+                state.setCoordinatorMode(AutoCoordinatorMode.IDLE);
+                return true;
             }
             case HEADING_HOME -> {
                 final DesignatedArea.Area home = areas.find(DesignatedArea.Type.HOME);
@@ -89,5 +121,91 @@ public final class AutoCoordinator {
                 return false;
             }
         }
+    }
+
+    /**
+     * Whether the companion needs supplies: it's doing a mining job (quarry) and is low on torches
+     * or pickaxes. Returns false if not mining (no need to restock for non-mining jobs).
+     */
+    private static boolean needsSupplies(final Mannequin face, final CompanionState state) {
+        // Only restock while doing a mining-type job (quarry). Other jobs don't need torches/pickaxes.
+        final boolean mining = state.getQuarryingJob() != null;
+        if (!mining) {
+            return false;
+        }
+        final int torches = com.example.companion.CompanionInventory.countItem(face, net.minecraft.world.item.Items.TORCH);
+        final int pickaxes = countPickaxes(face);
+        return torches <= LOW_TORCHES || pickaxes <= LOW_PICKAXES;
+    }
+
+    /** Counts the companion's pickaxes (any tier). */
+    private static int countPickaxes(final Mannequin face) {
+        int count = 0;
+        for (int slot = 0; slot < com.example.companion.CompanionInventory.SIZE; slot++) {
+            final net.minecraft.world.item.ItemStack stack =
+                com.example.companion.CompanionInventory.getItem(face, slot);
+            if (!stack.isEmpty() && stack.getItem().toString().contains("_pickaxe")) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Restocks torches and pickaxes from the home area's chests into the companion's inventory.
+     * Grabs what it's low on (up to a reasonable amount).
+     */
+    private static void restock(final ServerLevel level, final Mannequin face, final DesignatedArea areas,
+                                final net.minecraft.server.MinecraftServer server) {
+        final DesignatedArea.Area home = areas.find(DesignatedArea.Type.HOME);
+        if (home == null) {
+            return;
+        }
+        // Scan the home area's chests for torches and pickaxes, and grab some.
+        int torchesTaken = 0;
+        int pickaxesTaken = 0;
+        final int desiredTorches = 16;
+        final int desiredPickaxes = 2;
+
+        for (int dx = -12; dx <= 12; dx++) {
+            for (int dy = -12; dy <= 12; dy++) {
+                for (int dz = -12; dz <= 12; dz++) {
+                    final BlockPos pos = home.center().offset(dx, dy, dz);
+                    if (level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.CHEST)) {
+                        final var be = level.getBlockEntity(pos);
+                        if (be instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest) {
+                            for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+                                final net.minecraft.world.item.ItemStack item = chest.getItem(slot);
+                                if (item.isEmpty()) {
+                                    continue;
+                                }
+                                // Grab torches.
+                                if (item.is(net.minecraft.world.item.Items.TORCH) && torchesTaken < desiredTorches) {
+                                    final int take = Math.min(item.getCount(), desiredTorches - torchesTaken);
+                                    final net.minecraft.world.item.ItemStack grabbed = item.copy();
+                                    grabbed.setCount(take);
+                                    item.shrink(take);
+                                    chest.setItem(slot, item.isEmpty() ? net.minecraft.world.item.ItemStack.EMPTY : item);
+                                    chest.setChanged();
+                                    com.example.companion.CompanionInventory.addItem(face, grabbed);
+                                    torchesTaken += take;
+                                }
+                                // Grab a pickaxe.
+                                else if (item.getItem().toString().contains("_pickaxe") && pickaxesTaken < desiredPickaxes) {
+                                    final net.minecraft.world.item.ItemStack grabbed = item.copy();
+                                    grabbed.setCount(1);
+                                    item.shrink(1);
+                                    chest.setItem(slot, item.isEmpty() ? net.minecraft.world.item.ItemStack.EMPTY : item);
+                                    chest.setChanged();
+                                    com.example.companion.CompanionInventory.addItem(face, grabbed);
+                                    pickaxesTaken++;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        LOGGER.info("Coordinator: restocked {} torches, {} pickaxes", torchesTaken, pickaxesTaken);
     }
 }

@@ -207,4 +207,15 @@ public final class QuarryingJob {
     }
 
     public boolean isDone() { return phase == Phase.DONE; }
+
+    /** Sets the quarry target resource (e.g. "iron", "diamond"). Returns a result string. */
+    public String setTarget(final String targetName) {
+        final QuarryTarget.Target t = QuarryTarget.byName(targetName);
+        if (t == null) {
+            return "Unknown target '" + targetName + "'. Valid: " + QuarryTarget.ALL.stream()
+                .map(QuarryTarget.Target::name).reduce((a, b) -> a + ", " + b).orElse("");
+        }
+        this.target = t;
+        return "Quarry target set to " + QuarryTarget.describe(t) + ".";
+    }
 }
