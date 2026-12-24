@@ -625,9 +625,10 @@ public final class CompanionManager {
         mannequin.setCustomNameVisible(true);
         mannequin.absSnapTo(position.x, position.y, position.z, yaw, 0.0F);
 
-        // Apply a custom skin if one is present (config/companion/skin.png); else default skin.
+        // Apply the skin profile (online username skin, or local/default). Online mode resolves the
+        // username's real profile from Mojang so the companion wears that player's skin.
         final net.minecraft.world.item.component.ResolvableProfile skinProfile =
-            SkinLoader.loadSkinProfile(mannequin.getUUID(), name);
+            SkinLoader.resolveProfile(level.getServer(), mannequin.getUUID(), name);
         if (skinProfile != null) {
             mannequin.setComponent(net.minecraft.core.component.DataComponents.PROFILE, skinProfile);
         }

@@ -34,6 +34,12 @@ public final class CompanionConfig {
     public static final ForgeConfigSpec.ConfigValue<String> SPAWN_NAME;
     public static final ForgeConfigSpec.ConfigValue<String> SPAWN_PERSONALITY;
 
+    // ---- Skin ----
+
+    public static final ForgeConfigSpec.ConfigValue<Boolean> SKIN_ONLINE;
+    public static final ForgeConfigSpec.ConfigValue<String> SKIN_USERNAME;
+    public static final ForgeConfigSpec.ConfigValue<String> SKIN_MODEL;
+
     static {
         final ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         builder.comment("Companion LLM configuration").push("llm");
@@ -82,6 +88,19 @@ public final class CompanionConfig {
         SPAWN_PERSONALITY = builder
             .comment("The personality/identity guide for the auto-spawned companion (free text). Default empty.")
             .define("personality", "");
+
+        builder.pop();
+        builder.comment("Companion skin").push("skin");
+
+        SKIN_ONLINE = builder
+            .comment("When true, the companion uses an online username skin (fetched from Mojang by username). When false, it uses the local skin file (config/companion/skin.png) if present, else the default skin. Default true.")
+            .define("online", true);
+        SKIN_USERNAME = builder
+            .comment("The username whose skin to use (online mode). The companion will wear this player's skin. Default empty (uses the companion's name).")
+            .define("username", "");
+        SKIN_MODEL = builder
+            .comment("The skin model: 'auto' (detect from the skin), 'steve' (classic 4px arms), or 'alex' (slim 3px arms). Default 'auto'.")
+            .define("model", "auto");
 
         builder.pop();
         SPEC = builder.build();

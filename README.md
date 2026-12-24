@@ -109,11 +109,18 @@ or swings a pickaxe — the code does that.
 
 ---
 
-## Custom skin
+## Skin
 
-Drop a Minecraft skin PNG into `config/companion/skin.png` (standard 64x64 format). The companion
-will use that skin when it spawns. If no `skin.png` is present, it uses the default player skin.
-Replace the file and respawn the companion to change it.
+The companion's skin is configurable (Mods → Companion → Config → **Skin** page, or
+`/companion skin <username>`):
+
+- **Online mode (default):** set a username and the companion wears **that real player's skin**,
+  fetched from Mojang (exactly how real players' skins work). Reliable.
+- **Offline mode:** use a local `config/companion/skin.png`. *Note: MC's skin pipeline is HTTP-only,
+  so purely-local skin rendering isn't implemented yet — offline mode currently falls back to the
+  default skin. (Tracked as a future enhancement.)*
+- **Model:** `auto` (detect Steve vs Alex from the skin's arm width), or force `steve` (classic
+  4px arms) / `alex` (slim 3px arms).
 
 ---
 

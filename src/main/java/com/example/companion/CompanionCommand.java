@@ -51,7 +51,22 @@ public final class CompanionCommand {
             .then(Commands.literal("personality")
                 .requires(CHEAT_CHECK)
                 .then(Commands.argument("text", StringArgument.greedyString())
-                    .executes(CompanionCommand::setPersonality)));
+                    .executes(CompanionCommand::setPersonality)))
+            .then(Commands.literal("skin")
+                .requires(CHEAT_CHECK)
+                .then(Commands.argument("username", StringArgument.word())
+                    .executes(CompanionCommand::setSkin)));
+    }
+
+    /** Sets the companion's skin username (online mode fetches that player's skin from Mojang). */
+    private static int setSkin(final CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        final CommandSourceStack source = ctx.getSource();
+        final String username = StringArgument.getString(ctx, "username");
+        CompanionConfig.SKIN_USERNAME.set(username);
+        CompanionConfig.SPEC.save();
+        source.sendSuccess(() -> Component.literal(
+            "Skin username set to '" + username + "'. Respawn the companion to apply the skin."), true);
+        return 1;
     }
 
     /** Spawns a companion in front of the executing player. */

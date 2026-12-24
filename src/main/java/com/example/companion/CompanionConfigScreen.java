@@ -49,7 +49,12 @@ public final class CompanionConfigScreen extends Screen {
     private EditBox spawnNameBox;
     private EditBox spawnPersonalityBox;
 
-    /** Which page is currently shown: 0 = Settings, 1 = Spawn. */
+    // ---- Page 3 (Skin) widgets ----
+    private Checkbox skinOnlineBox;
+    private EditBox skinUsernameBox;
+    private EditBox skinModelBox;
+
+    /** Which page is currently shown: 0 = Settings, 1 = Spawn, 2 = Skin. */
     private int page = 0;
 
     public CompanionConfigScreen(final Screen parent) {
@@ -67,8 +72,10 @@ public final class CompanionConfigScreen extends Screen {
 
         if (page == 0) {
             buildSettingsPage(tableX, labelX, fieldX);
-        } else {
+        } else if (page == 1) {
             buildSpawnPage(tableX, labelX, fieldX);
+        } else {
+            buildSkinPage(tableX, labelX, fieldX);
         }
     }
 
@@ -104,7 +111,7 @@ public final class CompanionConfigScreen extends Screen {
         this.addRenderableWidget(this.debugTicksBox);
         y += ROW_HEIGHT + 2;
 
-        this.addFooterButtons(y, true);
+        this.addFooterButtons(y);
     }
 
     /** Page 2: companion auto-spawn settings (name + personality + enable toggle). */
@@ -127,30 +134,57 @@ public final class CompanionConfigScreen extends Screen {
         y = this.row("Companion name", labelX, y, CompanionConfig.SPAWN_NAME.get(), box -> this.spawnNameBox = box, fieldX);
         y = this.row("Personality", labelX, y, CompanionConfig.SPAWN_PERSONALITY.get(), box -> this.spawnPersonalityBox = box, fieldX);
 
-        this.addFooterButtons(this.height - 24, false);
+        this.addFooterButtons(this.height - 24);
+    }
+
+    /** Page 3: skin settings (online username skin, or local/default). */
+    private void buildSkinPage(final int tableX, final int labelX, final int fieldX) {
+        int y = 24;
+
+        y = this.section("Skin", tableX, y);
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("Online mode fetches a real player's skin from Mojang by username.")
+                .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
+        y += 14;
+
+        this.skinOnlineBox = Checkbox.builder(Component.literal("Use online username skin (off = local/default)"), this.font)
+            .pos(labelX, y)
+            .selected(!Boolean.FALSE.equals(CompanionConfig.SKIN_ONLINE.get()))
+            .build();
+        this.addRenderableWidget(this.skinOnlineBox);
+        y += ROW_HEIGHT;
+
+        y = this.row("Username (skin owner)", labelX, y, CompanionConfig.SKIN_USERNAME.get(), box -> this.skinUsernameBox = box, fieldX);
+        y = this.row("Model (auto/steve/alex)", labelX, y, CompanionConfig.SKIN_MODEL.get(), box -> this.skinModelBox = box, fieldX);
+
+        this.addFooterButtons(this.height - 24);
     }
 
     /**
-     * Adds the two footer buttons (a page-switch button on the left, Done on the right), centered
-     * at the bottom. On page 0 the left button is "Next Page »"; on page 1 it's "« Back". Switching
-     * pages saves the current page's values first.
+     * Adds the footer buttons (a page-switch button on the left, Done on the right), centered at the
+     * bottom. The left button advances to the next page, or goes back when on the last page.
+     * Switching pages saves the current page's values first.
      */
-    private void addFooterButtons(final int y, final boolean showNext) {
+    private void addFooterButtons(final int y) {
         final int buttonWidth = 120;
         final int gap = 8;
         final int totalWidth = buttonWidth * 2 + gap;
         final int startX = this.width / 2 - totalWidth / 2;
+        final int lastPage = 2; // 0=Settings, 1=Spawn, 2=Skin
 
-        if (showNext) {
+        if (this.page < lastPage) {
+            // Advance to the next page.
+            final int nextPage = this.page + 1;
             this.addRenderableWidget(Button.builder(Component.literal("Next Page »"), button -> {
                     this.saveCurrentPageValues();
-                    this.page = 1;
+                    this.page = nextPage;
                     this.clearWidgets();
                     this.init();
                 })
                 .bounds(startX, y, buttonWidth, 18)
                 .build());
         } else {
+            // On the last page — go back to the first.
             this.addRenderableWidget(Button.builder(Component.literal("« Back"), button -> {
                     this.saveCurrentPageValues();
                     this.page = 0;
@@ -224,7 +258,7 @@ public final class CompanionConfigScreen extends Screen {
             if (this.debugTicksBox != null) {
                 CompanionConfig.DEBUG_TICKS.set(this.debugTicksBox.selected());
             }
-        } else {
+        } else if (page == 1) {
             if (this.autoSpawnBox != null) {
                 CompanionConfig.AUTO_SPAWN.set(this.autoSpawnBox.selected());
             }
@@ -233,6 +267,16 @@ public final class CompanionConfigScreen extends Screen {
             }
             if (this.spawnPersonalityBox != null) {
                 CompanionConfig.SPAWN_PERSONALITY.set(this.spawnPersonalityBox.getValue());
+            }
+        } else {
+            if (this.skinOnlineBox != null) {
+                CompanionConfig.SKIN_ONLINE.set(this.skinOnlineBox.selected());
+            }
+            if (this.skinUsernameBox != null) {
+                CompanionConfig.SKIN_USERNAME.set(this.skinUsernameBox.getValue());
+            }
+            if (this.skinModelBox != null) {
+                CompanionConfig.SKIN_MODEL.set(this.skinModelBox.getValue());
             }
         }
     }

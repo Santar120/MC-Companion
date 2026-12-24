@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Skin system:** online username skin mode (fetches a real player's skin from Mojang by
+  username — the reliable path), configurable via the config Skin page or `/companion skin
+  <username>`. Steve/Alex model auto-detection (from arm width) with a manual `steve`/`alex`
+  override. Offline local-skin mode is stubbed (MC's skin pipeline is HTTP-only; local rendering
+  is a future enhancement).
+- **Debug-tick chat messages:** when `debugTicks` is on, each autonomous cycle announces in chat
+  (`[Companion cycle] <name> — job: <job>, conversation: <N> msgs`), so you can see the loop
+  running.
+
+### Fixed
+- **Speech bubbles config** now actually toggles: bubbles ON → overhead bubble; OFF → message
+  pasted into chat (prefixed with the companion's name).
+- **Idle over-cycling:** idle companions no longer run autonomous LLM turns every 2s (which was
+  spamming the conversation and wasting calls). They only cycle when they have a working job.
+- **Custom skin loading:** fixed the `UnsupportedOperationException` (pre-populate the property
+  multimap before constructing the PropertyMap).
+- **World-load crash:** fixed `Invalid argument type: string()` by using Minecraft's serializable
+  `StringArgument` (not Brigadier's) for command arguments.
+
+### Notes
+- Offline/local skin rendering is deferred: MC's skin downloader is HTTP-only (fetches from a
+  URL), and there's no clean local-texture injection point in the Mannequin render pipeline.
+  Online username skins work reliably; local skins fall back to the default for now.
+
 ## [0.1.0] - 2026-12-24
 
 Initial release. A self-sufficient AI companion for Minecraft 26.4 / Forge 26.4.
