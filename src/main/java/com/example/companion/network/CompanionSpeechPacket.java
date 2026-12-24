@@ -23,6 +23,12 @@ public final class CompanionSpeechPacket {
     /** The payload: which entity spoke, and what it said. */
     public record Speech(UUID entityId, String message) {}
 
+    /** Server -> client: capture a screenshot for the companion's {@code sight} tool. */
+    public record SightRequest(UUID requestId, UUID companionId) {}
+
+    /** Client -> server: the captured screenshot as a base64 PNG. */
+    public record SightResponse(UUID requestId, String base64Png) {}
+
     private static SimpleChannel channel;
 
     private CompanionSpeechPacket() {}
@@ -51,7 +57,30 @@ public final class CompanionSpeechPacket {
                 com.example.companion.client.CompanionClient.onSpeech(speech.entityId(), speech.message()))
             .add();
 
-        LOGGER.info("Companion speech channel registered");
+        // Server -> client: capture a screenshot for the sight tool.
+        channel.messageBuilder(SightRequest.class, 1)
+            .direction(PacketFlow.CLIENTBOUND)
+            .encoder((req, buf) -> {
+                buf.writeUUID(req.requestId());
+                buf.writeUUID(req.companionId());
+            })
+            .decoder(buf -> new SightRequest(buf.readUUID(), buf.readUUID()))
+            .consumerMainThread((req, context) ->
+                com.example.companion.client.CompanionClient.onSightRequest(req.requestId(), req.companionId()))
+            .add();
+
+        // Client -> server: the captured screenshot.
+        channel.messageBuilder(SightResponse.class, 2)
+            .direction(PacketFlow.SERVERBOUND)
+            .encoder((resp, buf) -> {
+                buf.writeUUID(resp.requestId());
+                buf.writeUtf(resp.base64Png(), 16777215);
+            })
+            .decoder(buf -> new SightResponse(buf.readUUID(), buf.readUtf(16777215)))
+            .consumerMainThread((resp, context) -> SightManager.complete(resp.requestId(), resp.base64Png()))
+            .add();
+
+        LOGGER.info("Companion network channel registered");
     }
 
     /** Sends a speech packet to all players tracking the given entity. */
@@ -63,6 +92,36 @@ public final class CompanionSpeechPacket {
             channel.send(new Speech(entity.getUUID(), message), PacketDistributor.TRACKING_ENTITY_AND_SELF.with(entity));
         } catch (final RuntimeException e) {
             LOGGER.warn("Failed to send speech packet: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Asks the client(s) tracking the given companion to capture a screenshot. Returns true if the
+     * request was sent.
+     */
+    public static boolean sendSightRequest(final net.minecraft.world.entity.Entity companion, final UUID requestId) {
+        if (channel == null) {
+            return false;
+        }
+        try {
+            channel.send(new SightRequest(requestId, companion.getUUID()),
+                PacketDistributor.TRACKING_ENTITY_AND_SELF.with(companion));
+            return true;
+        } catch (final RuntimeException e) {
+            LOGGER.warn("Failed to send sight request: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    /** Sends a captured screenshot back to the server (client side). */
+    public static void sendSightResponse(final UUID requestId, final String base64Png) {
+        if (channel == null) {
+            return;
+        }
+        try {
+            channel.send(new SightResponse(requestId, base64Png), PacketDistributor.SERVER.noArg());
+        } catch (final RuntimeException e) {
+            LOGGER.warn("Failed to send sight response: {}", e.getMessage());
         }
     }
 }

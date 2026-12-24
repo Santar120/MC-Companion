@@ -18,6 +18,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.ServerChatEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
+import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
@@ -81,7 +82,10 @@ public final class CompanionManager {
         // Chat wiring: nearby player chat reaches the companion and triggers a reply.
         ServerChatEvent.BUS.addListener(CompanionManager::onServerChat);
 
-        // /companion command (spawn + personality customization).
+        // Auto-spawn: when enabled in the config, spawn the companion when a world loads.
+        ServerStartedEvent.BUS.addListener(CompanionManager::onServerStarted);
+
+        // /companion command (spawn + personality customization; kept for debugging/creative).
         CompanionCommand.register(context);
 
         LOGGER.info("Companion manager registered");
@@ -202,6 +206,45 @@ public final class CompanionManager {
             }
         }
         return null;
+    }
+
+    /**
+     * Auto-spawn: when {@code autoSpawn} is enabled in the config, spawn the companion near the
+     * first online player when the world finishes loading. This is the config-page replacement for
+     * the in-game {@code /companion spawn} command (which is kept for debugging/creative).
+     */
+    private static void onServerStarted(final ServerStartedEvent event) {
+        final Boolean autoSpawn = CompanionConfig.AUTO_SPAWN.get();
+        if (autoSpawn == null || !autoSpawn) {
+            return;
+        }
+        // Don't double-spawn if a companion already exists (e.g. from a previous session or command).
+        if (!STATES.isEmpty()) {
+            return;
+        }
+
+        final MinecraftServer server = event.getServer();
+        // Spawn near the first online player (or the world spawn if no players are online yet).
+        final ServerPlayer player = server.getPlayerList().getPlayers().stream().findFirst().orElse(null);
+        final Vec3 position;
+        final float yaw;
+        if (player != null) {
+            position = player.position();
+            yaw = player.getYRot();
+        } else {
+            final ServerLevel overworld = server.overworld();
+            position = Vec3.atCenterOf(overworld.getRespawnData().globalPos().pos());
+            yaw = 0.0F;
+        }
+
+        final String name = CompanionConfig.SPAWN_NAME.get();
+        final String personality = CompanionConfig.SPAWN_PERSONALITY.get();
+        final Mannequin companion = spawnCompanion(server.overworld(),
+            name != null && !name.isBlank() ? name : "Companion", position, yaw,
+            personality != null ? personality : "");
+        if (companion != null) {
+            LOGGER.info("Auto-spawned companion '{}' on world load", name);
+        }
     }
 
     /**

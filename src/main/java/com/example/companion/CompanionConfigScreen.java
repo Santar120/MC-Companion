@@ -44,6 +44,14 @@ public final class CompanionConfigScreen extends Screen {
     private Checkbox debugTicksBox;
     private EditBox turnPacingBox;
 
+    // ---- Page 2 (Spawn) widgets ----
+    private Checkbox autoSpawnBox;
+    private EditBox spawnNameBox;
+    private EditBox spawnPersonalityBox;
+
+    /** Which page is currently shown: 0 = Settings, 1 = Spawn. */
+    private int page = 0;
+
     public CompanionConfigScreen(final Screen parent) {
         super(Component.literal("Companion Settings"));
         this.parent = parent;
@@ -57,6 +65,15 @@ public final class CompanionConfigScreen extends Screen {
         final int labelX = tableX;
         final int fieldX = tableX + LABEL_WIDTH + COL_GAP;
 
+        if (page == 0) {
+            buildSettingsPage(tableX, labelX, fieldX);
+        } else {
+            buildSpawnPage(tableX, labelX, fieldX);
+        }
+    }
+
+    /** Page 1: LLM connection, behavior, and debug options. */
+    private void buildSettingsPage(final int tableX, final int labelX, final int fieldX) {
         int y = 24;
 
         y = this.section("Connection", tableX, y);
@@ -87,11 +104,65 @@ public final class CompanionConfigScreen extends Screen {
         this.addRenderableWidget(this.debugTicksBox);
         y += ROW_HEIGHT + 2;
 
-        // Done button, centered near the bottom.
+        this.addFooterButtons(y, true);
+    }
+
+    /** Page 2: companion auto-spawn settings (name + personality + enable toggle). */
+    private void buildSpawnPage(final int tableX, final int labelX, final int fieldX) {
+        int y = 24;
+
+        y = this.section("Auto-spawn", tableX, y);
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("Spawn the companion automatically when a world loads.")
+                .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
+        y += 14;
+
+        this.autoSpawnBox = Checkbox.builder(Component.literal("Enable auto-spawn"), this.font)
+            .pos(labelX, y)
+            .selected(Boolean.TRUE.equals(CompanionConfig.AUTO_SPAWN.get()))
+            .build();
+        this.addRenderableWidget(this.autoSpawnBox);
+        y += ROW_HEIGHT;
+
+        y = this.row("Companion name", labelX, y, CompanionConfig.SPAWN_NAME.get(), box -> this.spawnNameBox = box, fieldX);
+        y = this.row("Personality", labelX, y, CompanionConfig.SPAWN_PERSONALITY.get(), box -> this.spawnPersonalityBox = box, fieldX);
+
+        this.addFooterButtons(this.height - 24, false);
+    }
+
+    /**
+     * Adds the two footer buttons (a page-switch button on the left, Done on the right), centered
+     * at the bottom. On page 0 the left button is "Next Page »"; on page 1 it's "« Back". Switching
+     * pages saves the current page's values first.
+     */
+    private void addFooterButtons(final int y, final boolean showNext) {
         final int buttonWidth = 120;
-        final int startX = this.width / 2 - buttonWidth / 2;
+        final int gap = 8;
+        final int totalWidth = buttonWidth * 2 + gap;
+        final int startX = this.width / 2 - totalWidth / 2;
+
+        if (showNext) {
+            this.addRenderableWidget(Button.builder(Component.literal("Next Page »"), button -> {
+                    this.saveCurrentPageValues();
+                    this.page = 1;
+                    this.clearWidgets();
+                    this.init();
+                })
+                .bounds(startX, y, buttonWidth, 18)
+                .build());
+        } else {
+            this.addRenderableWidget(Button.builder(Component.literal("« Back"), button -> {
+                    this.saveCurrentPageValues();
+                    this.page = 0;
+                    this.clearWidgets();
+                    this.init();
+                })
+                .bounds(startX, y, buttonWidth, 18)
+                .build());
+        }
+
         this.addRenderableWidget(Button.builder(Component.literal("Done"), button -> this.saveAndClose())
-            .bounds(startX, this.height - 24, buttonWidth, 18)
+            .bounds(startX + buttonWidth + gap, y, buttonWidth, 18)
             .build());
     }
 
@@ -128,28 +199,47 @@ public final class CompanionConfigScreen extends Screen {
         graphics.centeredText(this.font, Component.literal("Companion Settings"), this.width / 2, 12, 0xFFFFFF);
     }
 
-    /** Writes the widget values into the Forge config, saves it, and closes. */
-    private void saveAndClose() {
-        if (this.baseUrlBox != null) {
-            CompanionConfig.BASE_URL.set(this.baseUrlBox.getValue());
+    /**
+     * Writes the widgets of the CURRENT page into the Forge config (without saving to disk yet).
+     * Called when switching pages so values aren't lost, and by {@link #saveAndClose()}.
+     */
+    private void saveCurrentPageValues() {
+        if (page == 0) {
+            if (this.baseUrlBox != null) {
+                CompanionConfig.BASE_URL.set(this.baseUrlBox.getValue());
+            }
+            if (this.apiKeyBox != null) {
+                CompanionConfig.API_KEY.set(this.apiKeyBox.getValue());
+            }
+            if (this.modelBox != null) {
+                CompanionConfig.MODEL.set(this.modelBox.getValue());
+            }
+            setInt(CompanionConfig.MAX_TOKENS, this.maxTokensBox, 1, 32768);
+            setInt(CompanionConfig.REQUEST_TIMEOUT_SECONDS, this.requestTimeoutBox, 15, 600);
+            setInt(CompanionConfig.CONTEXT_WINDOW, this.contextWindowBox, 0, 100000000);
+            setInt(CompanionConfig.TURN_PACING_TICKS, this.turnPacingBox, 10, 400);
+            if (this.speechBubblesBox != null) {
+                CompanionConfig.SPEECH_BUBBLES.set(this.speechBubblesBox.selected());
+            }
+            if (this.debugTicksBox != null) {
+                CompanionConfig.DEBUG_TICKS.set(this.debugTicksBox.selected());
+            }
+        } else {
+            if (this.autoSpawnBox != null) {
+                CompanionConfig.AUTO_SPAWN.set(this.autoSpawnBox.selected());
+            }
+            if (this.spawnNameBox != null) {
+                CompanionConfig.SPAWN_NAME.set(this.spawnNameBox.getValue());
+            }
+            if (this.spawnPersonalityBox != null) {
+                CompanionConfig.SPAWN_PERSONALITY.set(this.spawnPersonalityBox.getValue());
+            }
         }
-        if (this.apiKeyBox != null) {
-            CompanionConfig.API_KEY.set(this.apiKeyBox.getValue());
-        }
-        if (this.modelBox != null) {
-            CompanionConfig.MODEL.set(this.modelBox.getValue());
-        }
-        setInt(CompanionConfig.MAX_TOKENS, this.maxTokensBox, 1, 32768);
-        setInt(CompanionConfig.REQUEST_TIMEOUT_SECONDS, this.requestTimeoutBox, 15, 600);
-        setInt(CompanionConfig.CONTEXT_WINDOW, this.contextWindowBox, 0, 100000000);
-        setInt(CompanionConfig.TURN_PACING_TICKS, this.turnPacingBox, 10, 400);
-        if (this.speechBubblesBox != null) {
-            CompanionConfig.SPEECH_BUBBLES.set(this.speechBubblesBox.selected());
-        }
-        if (this.debugTicksBox != null) {
-            CompanionConfig.DEBUG_TICKS.set(this.debugTicksBox.selected());
-        }
+    }
 
+    /** Writes the current page's widget values into the Forge config, saves it, and closes. */
+    private void saveAndClose() {
+        this.saveCurrentPageValues();
         CompanionConfig.SPEC.save();
         this.minecraft.gui.setScreen(this.parent);
     }

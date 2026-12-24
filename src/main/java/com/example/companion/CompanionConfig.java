@@ -28,6 +28,12 @@ public final class CompanionConfig {
     public static final ForgeConfigSpec.ConfigValue<Boolean> DEBUG_TICKS;
     public static final ForgeConfigSpec.ConfigValue<Integer> TURN_PACING_TICKS;
 
+    // ---- Auto-spawn (config-page spawning, no in-game command needed) ----
+
+    public static final ForgeConfigSpec.ConfigValue<Boolean> AUTO_SPAWN;
+    public static final ForgeConfigSpec.ConfigValue<String> SPAWN_NAME;
+    public static final ForgeConfigSpec.ConfigValue<String> SPAWN_PERSONALITY;
+
     static {
         final ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         builder.comment("Companion LLM configuration").push("llm");
@@ -63,6 +69,19 @@ public final class CompanionConfig {
         TURN_PACING_TICKS = builder
             .comment("How many game ticks between the companion's autonomous turns (20 ticks = 1 second). Lower = more active, higher = calmer. Default 40.")
             .defineInRange("turnPacingTicks", 40, 10, 400);
+
+        builder.pop();
+        builder.comment("Companion auto-spawn (spawned automatically when a world loads, no command needed)").push("spawn");
+
+        AUTO_SPAWN = builder
+            .comment("When true, the companion is spawned automatically when a world loads (near the first player). Default false.")
+            .define("autoSpawn", false);
+        SPAWN_NAME = builder
+            .comment("The name of the auto-spawned companion. Default 'Companion'.")
+            .define("name", "Companion");
+        SPAWN_PERSONALITY = builder
+            .comment("The personality/identity guide for the auto-spawned companion (free text). Default empty.")
+            .define("personality", "");
 
         builder.pop();
         SPEC = builder.build();

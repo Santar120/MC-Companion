@@ -34,6 +34,13 @@ public final class CompanionAgent {
     private final CompanionState state;
     private final LlmClient llmClient;
 
+    /**
+     * Set by the {@code sight} tool when a screenshot is captured. After the tool batch finishes,
+     * {@link #runTurn} appends it to the conversation as a multimodal user message (images can't go
+     * in tool-result messages, so they ride along as a user message with an image content part).
+     */
+    private String pendingSightImage;
+
     public CompanionAgent(final MinecraftServer server, final Mannequin companion,
                           final CompanionState state, final LlmClient llmClient) {
         this.server = server;
@@ -127,6 +134,28 @@ public final class CompanionAgent {
                 executed++;
             }
             steps += executed;
+
+            // If the sight tool captured a screenshot, attach it to the conversation as a
+            // multimodal user message (images can't ride in tool-result messages). This lets the
+            // model "see" the screenshot on its next reasoning step.
+            if (pendingSightImage != null) {
+                final JsonObject imageMessage = new JsonObject();
+                imageMessage.addProperty("role", "user");
+                final JsonArray content = new JsonArray();
+                final JsonObject imagePart = new JsonObject();
+                imagePart.addProperty("type", "image_url");
+                final JsonObject imageUrl = new JsonObject();
+                imageUrl.addProperty("url", "data:image/png;base64," + pendingSightImage);
+                imagePart.add("image_url", imageUrl);
+                content.add(imagePart);
+                final JsonObject textPart = new JsonObject();
+                textPart.addProperty("type", "text");
+                textPart.addProperty("text", "This is the screenshot from your sight tool.");
+                content.add(textPart);
+                imageMessage.add("content", content);
+                messages.add(imageMessage);
+                pendingSightImage = null;
+            }
         }
         return null;
     }
@@ -150,13 +179,54 @@ public final class CompanionAgent {
             }
             case "view_job" -> onServerThread(() -> JobOrchestrator.viewJob(state));
             case "peek" -> {
-                // Image "peek": the companion takes a screenshot of what's around it. For the MVP
-                // this returns a textual description of the immediate surroundings (the real image
-                // peek lands with the perception layer); it gives the LLM concrete spatial facts.
+                // Text "peek": a textual description of the immediate surroundings (positions,
+                // health, nearby entities). Gives the LLM concrete spatial facts without an image.
                 yield onServerThread(() -> describeNearby());
+            }
+            case "sight" -> {
+                // Image "sight": ask the client to capture a screenshot and send it back, then
+                // attach it to the conversation as a multimodal user message (handled in runTurn).
+                final String image = captureSight();
+                if (image == null) {
+                    yield "Error: could not capture a screenshot (no client responded in time, or the "
+                        + "configured model may not support vision).";
+                }
+                this.pendingSightImage = image;
+                yield "Screenshot captured. It will be provided to you as an image in your next message.";
             }
             default -> "Error: unknown tool '" + name + "'.";
         };
+    }
+
+    /**
+     * Captures a screenshot via the client: registers a pending request, asks the client tracking
+     * the companion to capture the screen, and waits (on this background thread) for the image.
+     *
+     * @return the base64 PNG, or null if no client responded in time.
+     */
+    private String captureSight() {
+        final java.util.UUID requestId = java.util.UUID.randomUUID();
+        final java.util.concurrent.CompletableFuture<String> future =
+            com.example.companion.network.SightManager.request(requestId);
+
+        // Ask the client(s) tracking the companion to capture a screenshot. This must run on the
+        // server thread to send the packet.
+        final boolean sent = onServerThread(() ->
+            CompanionSpeechPacket.sendSightRequest(companion, requestId));
+        if (!sent) {
+            return null;
+        }
+
+        // Block this background thread until the client responds (or timeout). Never block the main
+        // server thread — this runs on Util.backgroundExecutor().
+        try {
+            return future.get(8, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (final java.util.concurrent.TimeoutException e) {
+            return null;
+        } catch (final Exception e) {
+            LOGGER.warn("Sight capture failed", e);
+            return null;
+        }
     }
 
     /** Builds a short textual description of the companion's immediate surroundings. */
@@ -253,7 +323,8 @@ public final class CompanionAgent {
             }
             """));
         tools.add(toolSpec("view_job", "Check your current job and its status.", "{}"));
-        tools.add(toolSpec("peek", "Get a sense of your immediate surroundings (positions, health, nearby entities).", "{}"));
+        tools.add(toolSpec("peek", "Get a textual sense of your immediate surroundings (positions, health, nearby entities).", "{}"));
+        tools.add(toolSpec("sight", "Take an actual screenshot of what you see and provide it as an image. Requires a vision-capable model.", "{}"));
         return tools;
     }
 
