@@ -271,6 +271,15 @@ public final class CompanionManager {
             if (brain != null) {
                 farming.tick(level, companion, brain);
             }
+            return;
+        }
+
+        final com.example.companion.job.SmeltingJob smelting = state.getSmeltingJob();
+        if (smelting != null && !smelting.isDone()) {
+            final net.minecraft.world.entity.Mob brain = findLinkedBrain(level, companion.getUUID());
+            if (brain != null) {
+                smelting.tick(level, companion, brain);
+            }
         }
     }
 

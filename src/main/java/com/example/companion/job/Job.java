@@ -17,6 +17,8 @@ public enum Job {
     FISH("fish", "Fish in nearby water"),
     /** Farm at the designated farm area: plant, harvest, replant, deposit to the farm chest. */
     FARM("farm", "Farm the designated area"),
+    /** Smelt at the designated furnace area: load smeltables, fuel, collect output. */
+    SMELT("smelt", "Smelt at the furnace area"),
     /** Idle — no active job. */
     IDLE("idle", "Do nothing");
 

@@ -76,6 +76,8 @@ public final class CompanionState {
     private com.example.companion.job.GuardJob guardJob;
     /** The active farming job instance (null when not farming). */
     private com.example.companion.job.FarmingJob farmingJob;
+    /** The active smelting job instance (null when not smelting). */
+    private com.example.companion.job.SmeltingJob smeltingJob;
 
     public CompanionState(final java.util.UUID uuid) {
         this.uuid = uuid;
@@ -139,6 +141,16 @@ public final class CompanionState {
     /** Sets (or clears, with null) the active farming job. */
     public void setFarmingJob(final com.example.companion.job.FarmingJob job) {
         this.farmingJob = job;
+    }
+
+    /** Returns the active smelting job, or null if not smelting. */
+    public com.example.companion.job.SmeltingJob getSmeltingJob() {
+        return smeltingJob;
+    }
+
+    /** Sets (or clears, with null) the active smelting job. */
+    public void setSmeltingJob(final com.example.companion.job.SmeltingJob job) {
+        this.smeltingJob = job;
     }
 
     /** Appends a message to the history, enforcing the cap. */
