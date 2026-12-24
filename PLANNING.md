@@ -490,33 +490,46 @@ These pieces work and can be reused/adapted for the next mod:
 - [x] ~~Minimal LLM surface?~~ → **DECIDED: chat + jobs (set_job/view_job) + observation (image
   peek).** Nothing else.
 - [x] ~~Mod loader?~~ → **DECIDED: Forge.**
-- [ ] Generic area-detection system vs. per-job detectors? (See "Area detection" below.)
+- [x] ~~Generic area-detection vs. per-job detectors?~~ → **DECIDED: per-job detectors** — each
+  job scans for its own signature blocks, marks the area + range, and saves it (see "Area
+  detection" below).
 
-### Area detection — the open question (two approaches)
+### Area detection — DECIDED: per-job detectors
 
-When the player designates an area ("this is the farming area"), the code has to **figure out what
-the area actually contains** so the job can run. Two ways to build that:
+When the player designates an area ("hey, do you see our farm area?"), the **job's own detector**
+scans for that job's signature blocks, marks the area, and saves it. Each detector:
 
-**Option A — Per-job detectors (each job has its own scanner)**
-- Each job hardcodes its own "what makes this area valid" check:
-  - Farming detector: looks for tilled dirt + water + chest nearby
-  - Fishing detector: looks for water + chest/boat nearby
-  - Smelting detector: looks for furnaces nearby
-  - Home detector: looks for enclosed space + beds
-- Simple to build, easy to reason about. But every new job = new detector code, and the scanning
-  logic is duplicated across jobs.
+1. **Scans** for its signature blocks around the current position (within a detection range).
+2. **Marks** the found blocks as the area, and computes a **range/center** from them.
+3. **Saves** it — so the companion knows where the area is **even if it's 1000 blocks away** (it
+   just navigates back when the job runs).
 
-**Option B — Generic scanner + per-job interpretation (one scanner, jobs declare what they need)**
-- ONE scanner runs over the area and produces a structured description of what's nearby:
-  "12 tilled dirt, 1 water, 1 chest, 3 fence, 2 signs"
-- Each job then just **interprets** that description with simple rules (farming needs tilled dirt +
-  water + chest; smelting needs furnaces; etc.)
-- Less duplicated code, easier to add jobs, and the scanner output could ALSO feed the LLM's image
-  peek / observation. But it's a bit more upfront design.
+**Farming detector (the worked example):**
+- While following the player to the farm field (dirt already tilled, 5x5 except the middle water
+  spot), the player asks "do you see our farm area? Do you see all the tilled dirt?"
+- The detector finds the tilled dirt, marks those blocks as the farm area, and marks the chunk /
+  range from the center of the farm → now it knows where the farm is.
+- When the farming job runs, it walks all the way over (distance doesn't matter).
+- If dirt has reverted to untilled → it **grabs the hoe and re-tills**.
+- Then it plants (per the secondary objective). If there's a **fence**, the pathfinder finds the
+  path, **opens the gate** (or a pressure plate makes it easier), goes inside, does the farm work,
+  closes the gate, and goes back out.
 
-**Recommendation:** Option B (generic scanner) — it matches the project philosophy (one reliable
-system, jobs are thin interpretations of it) and the scanner's output doubles as context for the
-LLM. But Option A is a fine MVP shortcut if we want to ship jobs faster.
+**Fishing detector:**
+- Wherever the companion is standing + the agreed range **in the direction of the water** = the
+  fishing area. If it detects a **chest** next to it / inside the designated range → that's the
+  catch chest.
+
+**Smelting detector:**
+- Quick **3D scan** for furnaces → marks the furnaces + a range → done.
+
+**Home detector:**
+- Same pattern: detect the home structure → then set the **range of the safe space outside the
+  perimeter** → done.
+
+**Why per-job (not one generic scanner):** each detector is simple, self-contained, and easy to
+reason about — and the "scan → mark → save range" pattern is identical across jobs, so it's really
+one shared *pattern* with per-job signatures.
 
 ---
 
