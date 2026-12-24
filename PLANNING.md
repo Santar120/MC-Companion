@@ -81,6 +81,47 @@ genuinely bad at.
 A companion that has **pre-defined, reliable jobs** and **designated destinations**, where the
 LLM is the **personality + decision-maker**, not the mechanic.
 
+### Key design decisions (so far)
+
+- **SINGLE companion, full context window.** Only ONE AI companion (not multiple), so it gets the
+  entire context window to itself — no parallel-NPC coordination or window-splitting. Simplifies
+  everything.
+- **Drop B (reconciler), keep A + C.** The process is much simpler now (the LLM isn't juggling
+  mechanics), so the "subconscious noticer" (B) may not be needed. Keep **A** (conscious actor) and
+  **C** (consolidator/memory compression). Re-evaluate B once the simplified flow is built.
+- **Jobs only exist if designated.** A job isn't free-floating — it requires a **designated
+  destination** (home, farm, mine). How designation works is an open question (see below).
+- **Dual-entity architecture** (face + brain) — proven, reuse it.
+
+### The priority-objective model (the adventure vision)
+
+A companion isn't just "one job at a time" — it runs a **priority stack** of objectives. Example:
+you and the companion go cave-diving for iron.
+
+| Priority | Objective | Type |
+|----------|-----------|------|
+| 1 (primary) | Follow the player (the adventure) | Active job |
+| 2 | Get iron (the targeted resource) | Passive/active objective |
+| 3 | Gather other materials | Secondary passive |
+| 4 | Whatever else | Tertiary |
+| Always | Defense / protection | Passive background |
+
+So the companion has:
+- A **primary job** (follow / farm / mine / adventure)
+- **Prioritized resource objectives** (iron first, then other materials) — gathered passively as
+  opportunities arise
+- **Always-on passive behaviors** (defense, protection) running continuously in the background
+
+The LLM selects the **primary job**; the resource priorities and passives are more automated. This
+matches a real companion: following you, watching for the thing you're hunting (iron), grabbing
+useful stuff along the way, and always alert for threats.
+
+### Designation (open question — how do objectives get set?)
+
+- **Player command:** `/companion sethome`, `/companion objective iron` — explicit designation
+- **Conversation:** "let's go get some iron" → companion infers the objective
+- **Both:** player designates key spots (home/farm/mine); conversation sets temporary objectives
+
 ### How it works
 
 1. **Pre-defined jobs** (reliable code processes, not LLM-fumbled):
