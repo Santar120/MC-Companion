@@ -33,12 +33,25 @@ public final class JobOrchestrator {
 
         final Job previous = state.getCurrentJob();
         state.setCurrentJob(job);
+
+        // Start the job's autonomous process. Fishing creates a fresh job instance; other jobs
+        // (follow/idle/guard) need no per-instance state yet.
+        if (job == Job.FISH) {
+            state.setFishingJob(new FishingJob());
+        } else {
+            state.setFishingJob(null);
+        }
+
         return "Switched job from '" + previous.id() + "' to '" + job.id() + "' (" + job.description() + ").";
     }
 
     /** Returns a description of the current job for the {@code view_job} tool. */
     public static String viewJob(final CompanionState state) {
         final Job job = state.getCurrentJob();
+        final FishingJob fishing = state.getFishingJob();
+        if (job == Job.FISH && fishing != null) {
+            return "Current job: 'fish' (" + job.description() + "). Status: " + fishing.status() + ".";
+        }
         return "Current job: '" + job.id() + "' (" + job.description() + ").";
     }
 
@@ -49,8 +62,11 @@ public final class JobOrchestrator {
     private static boolean isDesignated(final Job job, final Mannequin companion) {
         return switch (job) {
             case FOLLOW, IDLE, GUARD -> true;
-            // Area-based jobs (farming, fishing, smelting, ...) require a designated area, which
-            // doesn't exist yet. They'll check their designated area here in step 3.
+            // Fishing finds its own water via its detector, so it's always settable; if there's no
+            // water nearby the job simply reports that and stops.
+            case FISH -> true;
+            // Other area-based jobs (farming, smelting, ...) require a designated area, which
+            // doesn't exist yet.
             default -> false;
         };
     }

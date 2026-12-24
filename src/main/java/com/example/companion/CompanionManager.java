@@ -119,17 +119,22 @@ public final class CompanionManager {
 
         for (final Map.Entry<UUID, CompanionState> entry : STATES.entrySet()) {
             final CompanionState state = entry.getValue();
+
+            final Mannequin companion = findCompanion(server, entry.getKey());
+            if (companion == null) {
+                continue; // Face gone (despawned/removed); state will be cleaned up elsewhere.
+            }
+
+            // Tick the active job's autonomous process (e.g. fishing) every server tick, independent
+            // of LLM turns. Jobs are pure code — no LLM involved.
+            tickActiveJob(server, companion, state);
+
             if (state.agentBusy) {
                 continue;
             }
             state.ticksSinceLastTurn++;
             if (state.ticksSinceLastTurn < pacing) {
                 continue;
-            }
-
-            final Mannequin companion = findCompanion(server, entry.getKey());
-            if (companion == null) {
-                continue; // Face gone (despawned/removed); state will be cleaned up elsewhere.
             }
 
             state.ticksSinceLastTurn = 0;
@@ -203,6 +208,38 @@ public final class CompanionManager {
             final net.minecraft.world.entity.Entity entity = level.getEntity(uuid);
             if (entity instanceof Mannequin mannequin) {
                 return mannequin;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Ticks the companion's active job (if any) for this server tick. Jobs are pure code processes
+     * (no LLM). Currently only fishing is implemented; more jobs plug in here.
+     */
+    private static void tickActiveJob(final MinecraftServer server, final Mannequin companion,
+                                      final CompanionState state) {
+        final com.example.companion.job.FishingJob fishing = state.getFishingJob();
+        if (fishing == null || fishing.isDone()) {
+            return;
+        }
+        if (!(companion.level() instanceof ServerLevel level)) {
+            return;
+        }
+        final net.minecraft.world.entity.Mob brain = findLinkedBrain(level, companion.getUUID());
+        if (brain == null) {
+            return; // Brain not loaded yet; try again next tick.
+        }
+        fishing.tick(level, companion, brain);
+    }
+
+    /** Finds the CompanionMob brain linked to the given companion UUID, or null. */
+    private static net.minecraft.world.entity.Mob findLinkedBrain(final ServerLevel level, final UUID companionUuid) {
+        for (final net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+            if (entity instanceof CompanionMob mob
+                    && mob.getLinkedMannequinUuid() != null
+                    && mob.getLinkedMannequinUuid().equals(companionUuid)) {
+                return mob;
             }
         }
         return null;

@@ -68,6 +68,9 @@ public final class CompanionState {
     /** Free-text personality/identity guide for the system prompt. */
     private String personality = "";
 
+    /** The active fishing job instance (null when not fishing). */
+    private com.example.companion.job.FishingJob fishingJob;
+
     public CompanionState(final java.util.UUID uuid) {
         this.uuid = uuid;
     }
@@ -90,6 +93,16 @@ public final class CompanionState {
 
     public void setPersonality(final String personality) {
         this.personality = personality == null ? "" : personality;
+    }
+
+    /** Returns the active fishing job, or null if not fishing. */
+    public com.example.companion.job.FishingJob getFishingJob() {
+        return fishingJob;
+    }
+
+    /** Sets (or clears, with null) the active fishing job. */
+    public void setFishingJob(final com.example.companion.job.FishingJob job) {
+        this.fishingJob = job;
     }
 
     /** Appends a message to the history, enforcing the cap. */

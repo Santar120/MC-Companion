@@ -13,6 +13,8 @@ public enum Job {
     GUARD("guard", "Guard the area"),
     /** Follow the player (adventure, cave-diving, gathering). */
     FOLLOW("follow", "Follow the player"),
+    /** Fish in nearby water: walk to water, cast, reel, deposit the catch to a chest. */
+    FISH("fish", "Fish in nearby water"),
     /** Idle — no active job. */
     IDLE("idle", "Do nothing");
 
