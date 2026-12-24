@@ -65,6 +65,9 @@ public final class CompanionState {
     /** True while this companion's chunks are force-loaded (so it can work while the player is away). */
     public boolean chunksLoaded = false;
 
+    /** The auto-coordinator's current mode (IDLE / heading home / dumping). */
+    private AutoCoordinatorMode coordinatorMode = AutoCoordinatorMode.IDLE;
+
     /** The currently active job. */
     private Job currentJob = Job.IDLE;
     /** Free-text personality/identity guide for the system prompt. */
@@ -213,6 +216,16 @@ public final class CompanionState {
     /** Sets (or clears, with null) the active quarrying job. */
     public void setQuarryingJob(final com.example.companion.job.QuarryingJob job) {
         this.quarryingJob = job;
+    }
+
+    /** Returns the auto-coordinator's current mode. */
+    public AutoCoordinatorMode getCoordinatorMode() {
+        return coordinatorMode;
+    }
+
+    /** Sets the auto-coordinator's mode. */
+    public void setCoordinatorMode(final AutoCoordinatorMode mode) {
+        this.coordinatorMode = mode == null ? AutoCoordinatorMode.IDLE : mode;
     }
 
     /** Appends a message to the history, enforcing the cap. */

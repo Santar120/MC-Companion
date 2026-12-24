@@ -171,4 +171,85 @@ public final class CompanionInventory {
         }
         addItem(npc, new ItemStack(Items.APPLE, 5));
     }
+
+    // ---- Importance / fullness (used by the auto-routing coordinator and dump logic) ----
+
+    /** How full the inventory is considered (0.0-1.0). Full at >= 1.0. */
+    public static double fullness(final net.minecraft.world.entity.decoration.Mannequin npc) {
+        int used = 0;
+        for (int slot = 0; slot < SIZE; slot++) {
+            if (!getItem(npc, slot).isEmpty()) {
+                used++;
+            }
+        }
+        return (double) used / SIZE;
+    }
+
+    /** Whether the inventory is full (all 36 slots occupied). */
+    public static boolean isFull(final net.minecraft.world.entity.decoration.Mannequin npc) {
+        return fullness(npc) >= 1.0;
+    }
+
+    /**
+     * Whether an item is "important" — something the companion should KEEP when dumping (never
+     * discard): tools, armor, food, torches, and building material (dirt/cobble). Everything else
+     * (excess ore, excess cobble, etc.) is dumpable.
+     */
+    public static boolean isImportant(final ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        final net.minecraft.world.item.Item item = stack.getItem();
+
+        // Tools (any pickaxe/axe/shovel/hoe/sword/fishing rod) — keep all tools.
+        if (item.toString().contains("_pickaxe") || item.toString().contains("_axe")
+            || item.toString().contains("_shovel") || item.toString().contains("_hoe")
+            || item.toString().contains("_sword") || item.toString().contains("fishing_rod")) {
+            return true;
+        }
+        // Armor (helmets, chestplates, leggings, boots, elytra).
+        if (item.toString().contains("_helmet") || item.toString().contains("_chestplate")
+            || item.toString().contains("_leggings") || item.toString().contains("_boots")
+            || item == Items.ELYTRA) {
+            return true;
+        }
+        // Food (don't let go of your own food).
+        if (isFood(item)) {
+            return true;
+        }
+        // Torches (lighting for mining).
+        if (item == Items.TORCH || item == Items.SOUL_TORCH || item == Items.REDSTONE_TORCH) {
+            return true;
+        }
+        // Building material: one stack of dirt or cobblestone to fill holes / build.
+        if (item == Items.DIRT || item == Items.COBBLESTONE || item == Items.COBBLED_DEEPSLATE) {
+            return true;
+        }
+        return false;
+    }
+
+    /** Whether the item is food. */
+    private static boolean isFood(final net.minecraft.world.item.Item item) {
+        return item == Items.BREAD || item == Items.COOKED_BEEF || item == Items.COOKED_PORKCHOP
+            || item == Items.COOKED_CHICKEN || item == Items.COOKED_MUTTON || item == Items.COOKED_COD
+            || item == Items.COOKED_SALMON || item == Items.COOKED_RABBIT || item == Items.APPLE
+            || item == Items.CARROT || item == Items.POTATO || item == Items.BAKED_POTATO
+            || item == Items.BEETROOT || item == Items.BEETROOT_SOUP || item == Items.MUSHROOM_STEW
+            || item == Items.PUMPKIN_PIE || item == Items.GOLDEN_CARROT || item == Items.COD
+            || item == Items.SALMON || item == Items.TROPICAL_FISH || item == Items.PUFFERFISH;
+    }
+
+    /**
+     * Counts how many of the inventory's slots hold "important" items (the ones to keep when
+     * dumping).
+     */
+    public static int countImportant(final net.minecraft.world.entity.decoration.Mannequin npc) {
+        int count = 0;
+        for (int slot = 0; slot < SIZE; slot++) {
+            if (isImportant(getItem(npc, slot))) {
+                count++;
+            }
+        }
+        return count;
+    }
 }

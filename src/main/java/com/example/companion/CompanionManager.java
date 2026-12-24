@@ -313,6 +313,16 @@ public final class CompanionManager {
             state.chunksLoaded = false;
         }
 
+        // Auto-coordinator: if the companion's inventory is full, it heads home and dumps before
+        // doing anything else. While the coordinator is managing (heading home / dumping), skip the
+        // normal job tick.
+        final net.minecraft.world.entity.Mob brainForCoord = findLinkedBrain(level, companion.getUUID());
+        if (brainForCoord != null
+                && AutoCoordinator.tick(level, companion, state, brainForCoord,
+                    getDesignatedAreas(server), server)) {
+            return; // The coordinator is handling this tick.
+        }
+
         final com.example.companion.job.FishingJob fishing = state.getFishingJob();
         if (fishing != null && !fishing.isDone()) {
             final net.minecraft.world.entity.Mob brain = findLinkedBrain(level, companion.getUUID());
