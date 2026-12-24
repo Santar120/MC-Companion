@@ -55,11 +55,13 @@ public final class SkinLoader {
             final String encodedTextures = Base64.getEncoder().encodeToString(
                 texturesJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
-            // Build a GameProfile with the textures property, then a resolved profile.
+            // Build a GameProfile with the textures property, then a resolved profile. Insert the
+            // property into the multimap BEFORE constructing the PropertyMap (PropertyMap.put can
+            // fail if the backing multimap is treated as immutable; pre-populating avoids put).
             final com.google.common.collect.Multimap<String, Property> multimap =
                 com.google.common.collect.ArrayListMultimap.create();
+            multimap.put("textures", new Property("textures", encodedTextures));
             final PropertyMap properties = new PropertyMap(multimap);
-            properties.put("textures", new Property("textures", encodedTextures));
 
             final GameProfile profile = new GameProfile(companionUuid, name, properties);
             LOGGER.info("Loaded custom skin from {}", skinPath);
