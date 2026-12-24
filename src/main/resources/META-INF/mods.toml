@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[67,)"
+license="MIT"
+
+[[mods]]
+modId="companion"
+# The version is injected from build.gradle at build time (see the processResources task).
+# Do NOT edit this line by hand — change `version` in build.gradle instead.
+version="${mod_version}"
+displayName="Companion"
+authors="You"
+description='''A conversational AI companion NPC with pre-defined, reliable jobs.'''
+
+[[dependencies.companion]]
+    modId="forge"
+    mandatory=true
+    versionRange="[67,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.companion]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[26.4,27.1,)"
+    ordering="NONE"
+    side="BOTH"

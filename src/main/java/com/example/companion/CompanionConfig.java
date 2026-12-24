@@ -1,0 +1,81 @@
+package com.example.companion;
+
+import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.fml.ModContainer;
+import net.minecraftforge.fml.config.ModConfig;
+
+/**
+ * The mod's Forge config, registered with the mod container so it shows up in the in-game mod
+ * settings screen (title screen → Mods → Companion → Config) and is editable through the GUI.
+ *
+ * <p>Stored as a TOML file in the standard Forge config folder
+ * ({@code <minecraft>/config/companion.toml}).</p>
+ */
+public final class CompanionConfig {
+    private CompanionConfig() {}
+
+    // ---- The spec (defines the editable fields + their defaults) ----
+
+    public static final ForgeConfigSpec SPEC;
+
+    public static final ForgeConfigSpec.ConfigValue<String> BASE_URL;
+    public static final ForgeConfigSpec.ConfigValue<String> API_KEY;
+    public static final ForgeConfigSpec.ConfigValue<String> MODEL;
+    public static final ForgeConfigSpec.ConfigValue<Integer> MAX_TOKENS;
+    public static final ForgeConfigSpec.ConfigValue<Integer> REQUEST_TIMEOUT_SECONDS;
+    public static final ForgeConfigSpec.ConfigValue<Integer> CONTEXT_WINDOW;
+    public static final ForgeConfigSpec.ConfigValue<Boolean> SPEECH_BUBBLES;
+    public static final ForgeConfigSpec.ConfigValue<Boolean> DEBUG_TICKS;
+    public static final ForgeConfigSpec.ConfigValue<Integer> TURN_PACING_TICKS;
+
+    static {
+        final ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+        builder.comment("Companion LLM configuration").push("llm");
+
+        BASE_URL = builder
+            .comment("The OpenAI-compatible LLM server base URL (e.g. https://your-server/v1/).")
+            .define("baseUrl", "");
+        API_KEY = builder
+            .comment("The API key for the LLM server.")
+            .define("apiKey", "");
+        MODEL = builder
+            .comment("The model to use (e.g. Qwen4-35B-A3B-4-SF).")
+            .define("model", "");
+
+        builder.pop();
+        builder.comment("Autonomy / behavior settings").push("behavior");
+
+        MAX_TOKENS = builder
+            .comment("Maximum completion tokens per model step. Default 1024.")
+            .defineInRange("maxTokens", 1024, 1, 32768);
+        REQUEST_TIMEOUT_SECONDS = builder
+            .comment("Maximum seconds to wait for one LLM response (15-600). Default 120.")
+            .defineInRange("requestTimeoutSeconds", 120, 15, 600);
+        CONTEXT_WINDOW = builder
+            .comment("The context window (tokens) that context usage is measured against. 0 = auto-detect from the LLM server (recommended; uses the slot's real active window). Set a positive value to override detection. Default 0.")
+            .defineInRange("contextWindow", 0, 0, 100000000);
+        SPEECH_BUBBLES = builder
+            .comment("When true, what the companion says is shown in an overhead speech bubble above its head (like a villager) instead of spamming chat. Default true.")
+            .define("speechBubbles", true);
+        DEBUG_TICKS = builder
+            .comment("When true, each autonomous companion tick is announced in chat (debug aid). Default false.")
+            .define("debugTicks", false);
+        TURN_PACING_TICKS = builder
+            .comment("How many game ticks between the companion's autonomous turns (20 ticks = 1 second). Lower = more active, higher = calmer. Default 40.")
+            .defineInRange("turnPacingTicks", 40, 10, 400);
+
+        builder.pop();
+        SPEC = builder.build();
+    }
+
+    /**
+     * Registers this config with the mod container so it appears in the in-game mod settings GUI.
+     * Called once during mod construction.
+     */
+    public static void register(final ModContainer container) {
+        // IMPORTANT: the fileName must include the ".toml" extension — Forge uses a custom fileName
+        // as-is (it does NOT append the extension), so omitting it makes the config loader fail with
+        // "No suitable format" (it can't infer a format from a name with no extension).
+        container.addConfig(new ModConfig(ModConfig.Type.COMMON, SPEC, container, "companion.toml"));
+    }
+}

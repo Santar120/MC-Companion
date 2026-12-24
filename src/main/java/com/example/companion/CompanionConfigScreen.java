@@ -1,0 +1,180 @@
+package com.example.companion;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Checkbox;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.api.distmarker.OnlyIn;
+
+/**
+ * The in-game settings screen for Companion (title screen → Mods → Companion → Config, or the
+ * pause menu). Forge 26.4 ships no built-in config screen, so this mod provides its own and
+ * registers it via the {@code ConfigScreenHandler.ConfigScreenFactory} extension point — without
+ * that registration the mods-screen Config button stays greyed out.
+ *
+ * <p>Editing a field and clicking Done writes the values into the Forge config
+ * ({@code companion.toml}) and closes.</p>
+ */
+@OnlyIn(Dist.CLIENT)
+public final class CompanionConfigScreen extends Screen {
+    private static final int ROW_HEIGHT = 20; // vertical space per field row
+    private static final int LABEL_WIDTH = 150; // left column width
+    private static final int FIELD_WIDTH = 170; // right column width
+    private static final int FIELD_HEIGHT = 16;
+    private static final int COL_GAP = 8; // gap between label column and field column
+
+    private static final int LABEL_COLOR = 0xC0C0C0; // light grey
+    private static final int SECTION_COLOR = 0x55FF55; // green
+
+    private final Screen parent;
+
+    // ---- Widgets ----
+    private EditBox baseUrlBox;
+    private EditBox apiKeyBox;
+    private EditBox modelBox;
+    private EditBox maxTokensBox;
+    private EditBox requestTimeoutBox;
+    private EditBox contextWindowBox;
+    private Checkbox speechBubblesBox;
+    private Checkbox debugTicksBox;
+    private EditBox turnPacingBox;
+
+    public CompanionConfigScreen(final Screen parent) {
+        super(Component.literal("Companion Settings"));
+        this.parent = parent;
+    }
+
+    @Override
+    protected void init() {
+        // Center the two-column table horizontally.
+        final int tableWidth = LABEL_WIDTH + COL_GAP + FIELD_WIDTH;
+        final int tableX = this.width / 2 - tableWidth / 2;
+        final int labelX = tableX;
+        final int fieldX = tableX + LABEL_WIDTH + COL_GAP;
+
+        int y = 24;
+
+        y = this.section("Connection", tableX, y);
+        y = this.row("Server URL", labelX, y, CompanionConfig.BASE_URL.get(), box -> this.baseUrlBox = box, fieldX);
+        y = this.row("API Key", labelX, y, CompanionConfig.API_KEY.get(), box -> this.apiKeyBox = box, fieldX);
+        y = this.row("Model", labelX, y, CompanionConfig.MODEL.get(), box -> this.modelBox = box, fieldX);
+
+        y = this.section("Behavior", tableX, y);
+        y = this.row("Max tokens / step", labelX, y, String.valueOf(CompanionConfig.MAX_TOKENS.get()), box -> this.maxTokensBox = box, fieldX);
+        y = this.row("LLM timeout (sec, 15-600)", labelX, y,
+            String.valueOf(CompanionConfig.REQUEST_TIMEOUT_SECONDS.get()), box -> this.requestTimeoutBox = box, fieldX);
+        y = this.row("Context window (0=auto)", labelX, y, String.valueOf(CompanionConfig.CONTEXT_WINDOW.get()), box -> this.contextWindowBox = box, fieldX);
+        y = this.row("Turn pacing (ticks, lower=busier)", labelX, y,
+            String.valueOf(CompanionConfig.TURN_PACING_TICKS.get()), box -> this.turnPacingBox = box, fieldX);
+
+        y = this.section("Debug", tableX, y);
+        this.speechBubblesBox = Checkbox.builder(Component.literal("Speech bubbles (not chat)"), this.font)
+            .pos(labelX, y)
+            .selected(CompanionConfig.SPEECH_BUBBLES.get())
+            .build();
+        this.addRenderableWidget(this.speechBubblesBox);
+        y += ROW_HEIGHT;
+
+        this.debugTicksBox = Checkbox.builder(Component.literal("Debug ticks in chat"), this.font)
+            .pos(labelX, y)
+            .selected(CompanionConfig.DEBUG_TICKS.get())
+            .build();
+        this.addRenderableWidget(this.debugTicksBox);
+        y += ROW_HEIGHT + 2;
+
+        // Done button, centered near the bottom.
+        final int buttonWidth = 120;
+        final int startX = this.width / 2 - buttonWidth / 2;
+        this.addRenderableWidget(Button.builder(Component.literal("Done"), button -> this.saveAndClose())
+            .bounds(startX, this.height - 24, buttonWidth, 18)
+            .build());
+    }
+
+    /** Adds a green section header and returns the y for the next row. */
+    private int section(final String title, final int tableX, final int y) {
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal(title).withStyle(Style.EMPTY.withColor(SECTION_COLOR).withBold(true)), this.font));
+        return y + 11;
+    }
+
+    /**
+     * Adds one field row: a label in the left column and a text box in the right column. Returns
+     * the y for the next row.
+     */
+    private int row(final String label, final int labelX, final int y, final String value,
+                    final java.util.function.Consumer<EditBox> capture, final int fieldX) {
+        this.addRenderableWidget(new StringWidget(labelX, y + 3, LABEL_WIDTH, 9,
+            Component.literal(label).withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
+
+        final EditBox box = new EditBox(this.font, fieldX, y, FIELD_WIDTH, FIELD_HEIGHT, Component.literal(label));
+        // The default max length is 32 chars, which truncates long values like server URLs. Allow
+        // plenty of room so nothing gets cut off.
+        box.setMaxLength(512);
+        box.setValue(value == null ? "" : value);
+        this.addRenderableWidget(box);
+        capture.accept(box);
+
+        return y + ROW_HEIGHT;
+    }
+
+    @Override
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+        graphics.centeredText(this.font, Component.literal("Companion Settings"), this.width / 2, 12, 0xFFFFFF);
+    }
+
+    /** Writes the widget values into the Forge config, saves it, and closes. */
+    private void saveAndClose() {
+        if (this.baseUrlBox != null) {
+            CompanionConfig.BASE_URL.set(this.baseUrlBox.getValue());
+        }
+        if (this.apiKeyBox != null) {
+            CompanionConfig.API_KEY.set(this.apiKeyBox.getValue());
+        }
+        if (this.modelBox != null) {
+            CompanionConfig.MODEL.set(this.modelBox.getValue());
+        }
+        setInt(CompanionConfig.MAX_TOKENS, this.maxTokensBox, 1, 32768);
+        setInt(CompanionConfig.REQUEST_TIMEOUT_SECONDS, this.requestTimeoutBox, 15, 600);
+        setInt(CompanionConfig.CONTEXT_WINDOW, this.contextWindowBox, 0, 100000000);
+        setInt(CompanionConfig.TURN_PACING_TICKS, this.turnPacingBox, 10, 400);
+        if (this.speechBubblesBox != null) {
+            CompanionConfig.SPEECH_BUBBLES.set(this.speechBubblesBox.selected());
+        }
+        if (this.debugTicksBox != null) {
+            CompanionConfig.DEBUG_TICKS.set(this.debugTicksBox.selected());
+        }
+
+        CompanionConfig.SPEC.save();
+        this.minecraft.gui.setScreen(this.parent);
+    }
+
+    /** Parses the box as an int in [min, max]; keeps the previous value if the input is invalid. */
+    private static void setInt(final net.minecraftforge.common.ForgeConfigSpec.ConfigValue<Integer> value,
+                               final EditBox box, final int min, final int max) {
+        if (box == null) {
+            return;
+        }
+        try {
+            final int parsed = Integer.parseInt(box.getValue().trim());
+            value.set(Math.max(min, Math.min(max, parsed)));
+        } catch (final NumberFormatException ignored) {
+            // Leave the previous value if the input isn't a valid number.
+        }
+    }
+
+    @Override
+    public void onClose() {
+        this.saveAndClose();
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+}
