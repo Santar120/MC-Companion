@@ -1,0 +1,59 @@
+plugins {
+    id 'java'
+    id 'idea'
+    id 'eclipse'
+    id 'net.minecraftforge.gradle' version '[7.0.17,8)'
+}
+
+// SINGLE SOURCE OF TRUTH for the mod version. Bump this one number and everything else
+// (the jar name and mods.toml) follows automatically.
+//   MAJOR.MINOR.PATCH  (semantic versioning)
+version = '0.1.0'
+group = 'com.example.companion'
+
+// Mojang ships Java 25 to end users in 26.1+, so this mod targets Java 25.
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+minecraft {
+    runs {
+        configureEach {
+            workingDir = layout.projectDirectory.dir('run')
+
+            systemProperty 'eventbus.api.strictRuntimeChecks', 'true'
+            systemProperty 'forge.enabledGameTestNamespaces', 'companion'
+        }
+
+        register('client')
+
+        register('server') {
+            args '--nogui'
+        }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+dependencies {
+    implementation minecraft.dependency('net.minecraftforge:forge:26.4-67.0.4')
+    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.6'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// Inject the project version into mods.toml so it stays in sync with `version` above.
+def modVersion = project.version.toString()
+tasks.named('processResources') {
+    inputs.property('mod_version', modVersion)
+    filesMatching('META-INF/mods.toml') {
+        expand('mod_version': modVersion)
+    }
+}
