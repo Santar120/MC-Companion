@@ -15,6 +15,8 @@ public enum Job {
     FOLLOW("follow", "Follow the player"),
     /** Fish in nearby water: walk to water, cast, reel, deposit the catch to a chest. */
     FISH("fish", "Fish in nearby water"),
+    /** Farm at the designated farm area: plant, harvest, replant, deposit to the farm chest. */
+    FARM("farm", "Farm the designated area"),
     /** Idle — no active job. */
     IDLE("idle", "Do nothing");
 

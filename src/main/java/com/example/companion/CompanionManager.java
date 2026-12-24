@@ -262,6 +262,15 @@ public final class CompanionManager {
             if (brain != null) {
                 guard.tick(level, companion, brain);
             }
+            return;
+        }
+
+        final com.example.companion.job.FarmingJob farming = state.getFarmingJob();
+        if (farming != null && !farming.isDone()) {
+            final net.minecraft.world.entity.Mob brain = findLinkedBrain(level, companion.getUUID());
+            if (brain != null) {
+                farming.tick(level, companion, brain);
+            }
         }
     }
 
@@ -361,6 +370,9 @@ public final class CompanionManager {
         final CompanionState state = new CompanionState(mannequin.getUUID());
         state.setPersonality(personality);
         STATES.put(mannequin.getUUID(), state);
+
+        // Give it a starter kit (tools, fishing rod, food) so it isn't at ground zero.
+        CompanionInventory.giveStarterKit(mannequin);
 
         LOGGER.info("Spawned companion '{}' (brain {} at {}, face {})",
             name, brain.getUUID(), position, mannequin.getUUID());

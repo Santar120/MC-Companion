@@ -40,7 +40,23 @@ public final class JobOrchestrator {
         state.setFollowJob(job == Job.FOLLOW ? new FollowJob() : null);
         state.setGuardJob(job == Job.GUARD ? new GuardJob() : null);
 
-        return "Switched job from '" + previous.id() + "' to '" + job.id() + "' (" + job.description() + ").";
+        // Farming needs the designated farm area + server to start, so it's initialized here.
+        String farmNote = "";
+        if (job == Job.FARM) {
+            final FarmingJob farming = new FarmingJob();
+            state.setFarmingJob(farming);
+            if (companion.level() instanceof net.minecraft.server.level.ServerLevel level
+                    && companion.level().getServer() != null) {
+                farmNote = " " + farming.start(level, companion,
+                    com.example.companion.CompanionManager.getDesignatedAreas(
+                        companion.level().getServer()), companion.level().getServer());
+            }
+        } else {
+            state.setFarmingJob(null);
+        }
+
+        return "Switched job from '" + previous.id() + "' to '" + job.id() + "' (" + job.description() + ")."
+            + farmNote;
     }
 
     /** Returns a description of the current job for the {@code view_job} tool. */
@@ -58,6 +74,10 @@ public final class JobOrchestrator {
         if (job == Job.GUARD && guard != null) {
             return "Current job: 'guard' (" + job.description() + "). Status: " + guard.status() + ".";
         }
+        final FarmingJob farming = state.getFarmingJob();
+        if (job == Job.FARM && farming != null) {
+            return "Current job: 'farm' (" + job.description() + "). Status: " + farming.status() + ".";
+        }
         return "Current job: '" + job.id() + "' (" + job.description() + ").";
     }
 
@@ -71,8 +91,10 @@ public final class JobOrchestrator {
             // Fishing finds its own water via its detector, so it's always settable; if there's no
             // water nearby the job simply reports that and stops.
             case FISH -> true;
-            // Other area-based jobs (farming, smelting, ...) require a designated area, which
-            // doesn't exist yet.
+            // Farming requires a designated farm area; the job reports if it's missing.
+            case FARM -> true;
+            // Other area-based jobs (smelting, ...) require a designated area, which doesn't exist
+            // yet.
             default -> false;
         };
     }

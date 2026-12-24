@@ -74,6 +74,8 @@ public final class CompanionState {
     private com.example.companion.job.FollowJob followJob;
     /** The active guard job instance (null when not guarding). */
     private com.example.companion.job.GuardJob guardJob;
+    /** The active farming job instance (null when not farming). */
+    private com.example.companion.job.FarmingJob farmingJob;
 
     public CompanionState(final java.util.UUID uuid) {
         this.uuid = uuid;
@@ -127,6 +129,16 @@ public final class CompanionState {
     /** Sets (or clears, with null) the active guard job. */
     public void setGuardJob(final com.example.companion.job.GuardJob job) {
         this.guardJob = job;
+    }
+
+    /** Returns the active farming job, or null if not farming. */
+    public com.example.companion.job.FarmingJob getFarmingJob() {
+        return farmingJob;
+    }
+
+    /** Sets (or clears, with null) the active farming job. */
+    public void setFarmingJob(final com.example.companion.job.FarmingJob job) {
+        this.farmingJob = job;
     }
 
     /** Appends a message to the history, enforcing the cap. */
