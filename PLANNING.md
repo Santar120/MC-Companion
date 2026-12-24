@@ -40,10 +40,15 @@ When building MC-Companion, pull from these (all in the archived repo):
 ### Learn from (don't reuse the approach)
 - **Full LLM control of mechanics** — the old project let the LLM control mining/building per-step;
   it fumbled. DON'T repeat this. Mechanics = code, decisions = LLM.
-- **Dual-entity (Mannequin + NpcMob)** — caused drift/sync issues. Consider a single, well-designed
-  entity for MC-Companion.
 - **LLM spatial reasoning** — the LLM can't build a persistent mental map well. Give it concrete
   perception facts instead.
+
+### DECIDED: keep the dual-entity architecture
+The dual-entity (Mannequin "face" + NpcMob "brain") is a **proven, working pattern** — the
+drift/sync issues were real but got fixed (persistence, sync, self-healing). Once working, it
+wasn't actually a problem. **Reuse the dual-entity architecture** for MC-Companion rather than
+fighting the Avatar/Mob split for a single entity. (A single entity can't easily be both
+player-looking AND have built-in pathfinding; the dual-entity sidesteps that.)
 
 ### Where to find them in the archived repo
 - Tools/mechanics: `npcmod/src/main/java/com/example/aiplayer/NpcToolRegistry.java`
