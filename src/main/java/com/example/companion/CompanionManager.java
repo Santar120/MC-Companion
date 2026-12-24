@@ -20,6 +20,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
@@ -93,6 +94,9 @@ public final class CompanionManager {
 
         // Auto-spawn: when enabled in the config, spawn the companion when a world loads.
         ServerStartedEvent.BUS.addListener(CompanionManager::onServerStarted);
+
+        // Stop the local skin server on shutdown (so it doesn't linger).
+        ServerStoppingEvent.BUS.addListener(CompanionManager::onServerStopping);
 
         // Death handling: respawn the companion at its bed/spawn point with memories intact.
         LivingDeathEvent.BUS.addListener(CompanionManager::onLivingDeath);
@@ -485,6 +489,11 @@ public final class CompanionManager {
      * first online player when the world finishes loading. This is the config-page replacement for
      * the in-game {@code /companion spawn} command (which is kept for debugging/creative).
      */
+    /** Stops the local skin server when the server shuts down (so it doesn't linger). */
+    private static void onServerStopping(final ServerStoppingEvent event) {
+        LocalSkinServer.stop();
+    }
+
     private static void onServerStarted(final ServerStartedEvent event) {
         final Boolean autoSpawn = CompanionConfig.AUTO_SPAWN.get();
         if (autoSpawn == null || !autoSpawn) {

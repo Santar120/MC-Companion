@@ -51,14 +51,50 @@ public final class SkinLoader {
         if (online) {
             return resolveOnlineProfile(server, name);
         }
-        // Offline mode: the local skin file isn't renderable yet (MC's skin pipeline is HTTP-only),
-        // so fall back to the default skin for now. The file is still checked so we can log it.
+        // Offline mode: serve the local skin.png over a loopback HTTP server so MC's skin
+        // downloader can fetch it natively (MC's skin pipeline is HTTP-only).
+        return resolveLocalProfile();
+    }
+
+    /**
+     * Offline mode: start the loopback skin server (serving config/companion/skin.png) and build a
+     * profile whose skin URL points at it, so MC fetches the local skin over HTTP. Returns null if
+     * no skin file is present or the server can't start.
+     */
+    private static ResolvableProfile resolveLocalProfile() {
         final Path skinPath = getSkinPath();
-        if (skinPath != null && Files.exists(skinPath)) {
-            LOGGER.info("Offline skin mode: found {} but local-skin rendering isn't implemented yet; "
-                + "using the default skin. (See the skin pipeline notes.)", skinPath);
+        if (skinPath == null || !Files.exists(skinPath)) {
+            return null; // No local skin — use the default.
         }
-        return null;
+        final String skinUrl = LocalSkinServer.start(skinPath);
+        if (skinUrl == null) {
+            LOGGER.warn("Offline skin mode: failed to start the local skin server; using default skin");
+            return null;
+        }
+        // Build a profile whose textures property points at the loopback skin URL.
+        try {
+            final com.google.gson.JsonObject skin = new com.google.gson.JsonObject();
+            skin.addProperty("url", skinUrl);
+            final com.google.gson.JsonObject textures = new com.google.gson.JsonObject();
+            textures.add("SKIN", skin);
+            final com.google.gson.JsonObject root = new com.google.gson.JsonObject();
+            root.add("textures", textures);
+            final String texturesJson = new com.google.gson.Gson().toJson(root);
+            final String encoded = java.util.Base64.getEncoder().encodeToString(
+                texturesJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+            final com.google.common.collect.Multimap<String, com.mojang.authlib.properties.Property> multimap =
+                com.google.common.collect.ArrayListMultimap.create();
+            multimap.put("textures", new com.mojang.authlib.properties.Property("textures", encoded));
+            final com.mojang.authlib.properties.PropertyMap properties =
+                new com.mojang.authlib.properties.PropertyMap(multimap);
+            final GameProfile profile = new GameProfile(UUID.randomUUID(), "Companion", properties);
+            LOGGER.info("Offline skin mode: serving local skin from {}", skinUrl);
+            return ResolvableProfile.createResolved(profile);
+        } catch (final Exception e) {
+            LOGGER.error("Failed to build local skin profile", e);
+            return null;
+        }
     }
 
     /**

@@ -116,9 +116,10 @@ The companion's skin is configurable (Mods → Companion → Config → **Skin**
 
 - **Online mode (default):** set a username and the companion wears **that real player's skin**,
   fetched from Mojang (exactly how real players' skins work). Reliable.
-- **Offline mode:** use a local `config/companion/skin.png`. *Note: MC's skin pipeline is HTTP-only,
-  so purely-local skin rendering isn't implemented yet — offline mode currently falls back to the
-  default skin. (Tracked as a future enhancement.)*
+- **Offline mode:** use a local `config/companion/skin.png`. The mod serves it over a **tight
+  loopback-only HTTP server** (binds to `127.0.0.1` on a random port, serves only that one file,
+  stops on world unload) so MC's skin downloader can fetch it natively. Nothing external can reach
+  it; it exists only long enough to hand MC your skin.
 - **Model:** `auto` (detect Steve vs Alex from the skin's arm width), or force `steve` (classic
   4px arms) / `alex` (slim 3px arms).
 

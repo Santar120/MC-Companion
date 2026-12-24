@@ -24,10 +24,14 @@ All notable changes to this project will be documented in this file.
 - **World-load crash:** fixed `Invalid argument type: string()` by using Minecraft's serializable
   `StringArgument` (not Brigadier's) for command arguments.
 
+- **Offline local skins now work:** the mod serves `config/companion/skin.png` over a tight
+  loopback-only HTTP server (binds `127.0.0.1` on a random port, serves only that one file, stops
+  on world unload) so MC's skin downloader fetches it natively. Safe (nothing external can reach
+  it), cheap (one small request, then idle), no dependencies (built-in `HttpServer`).
+
 ### Notes
-- Offline/local skin rendering is deferred: MC's skin downloader is HTTP-only (fetches from a
-  URL), and there's no clean local-texture injection point in the Mannequin render pipeline.
-  Online username skins work reliably; local skins fall back to the default for now.
+- MC's skin pipeline is HTTP-only (fetches from a URL). The loopback server bridges the local skin
+  file into that pipeline cleanly, without a mixin or cache-hack.
 
 ## [0.1.0] - 2026-12-24
 
