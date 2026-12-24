@@ -1,5 +1,7 @@
 package com.example.companion;
 
+import com.example.companion.job.AreaDetector;
+import com.example.companion.job.DesignatedArea;
 import com.example.companion.job.JobOrchestrator;
 import com.example.companion.llm.LlmClient;
 import com.example.companion.network.CompanionSpeechPacket;
@@ -178,6 +180,19 @@ public final class CompanionAgent {
                 yield onServerThread(() -> JobOrchestrator.setJob(state, companion, jobId));
             }
             case "view_job" -> onServerThread(() -> JobOrchestrator.viewJob(state));
+            case "designate_area" -> {
+                // Mark the current area as a designated destination (home/farm/furnace/villager/
+                // fishing) so jobs can navigate back to it. Conversation-driven: the player says
+                // "this is our farm" and the LLM calls this tool.
+                final String typeArg = getStringArg(arguments, "type");
+                final DesignatedArea.Type type = DesignatedArea.Type.fromId(typeArg);
+                if (type == null) {
+                    yield "Error: unknown area type '" + typeArg + "'. Valid: home, farm, furnace, villager, fishing.";
+                }
+                yield onServerThread(() -> AreaDetector.designate(
+                    (net.minecraft.server.level.ServerLevel) companion.level(), companion, type,
+                    CompanionManager.getDesignatedAreas(server), server));
+            }
             case "peek" -> {
                 // Text "peek": a textual description of the immediate surroundings (positions,
                 // health, nearby entities). Gives the LLM concrete spatial facts without an image.
@@ -323,6 +338,16 @@ public final class CompanionAgent {
             }
             """));
         tools.add(toolSpec("view_job", "Check your current job and its status.", "{}"));
+        tools.add(toolSpec("designate_area", "Mark your current location as a designated area so jobs can run there. Use when the player says 'this is our home/farm/furnace-room/villager-area'.",
+            """
+            {
+              "type": "object",
+              "properties": {
+                "type": { "type": "string", "description": "The area type: 'home', 'farm', 'furnace', 'villager', or 'fishing'." }
+              },
+              "required": ["type"]
+            }
+            """));
         tools.add(toolSpec("peek", "Get a textual sense of your immediate surroundings (positions, health, nearby entities).", "{}"));
         tools.add(toolSpec("sight", "Take an actual screenshot of what you see and provide it as an image. Requires a vision-capable model.", "{}"));
         return tools;

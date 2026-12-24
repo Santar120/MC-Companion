@@ -38,6 +38,9 @@ public final class CompanionManager {
     /** Hearing range (blocks): a player must be this close for their chat to reach the companion. */
     private static final double HEARING_RANGE = 32.0;
 
+    /** The designated areas for the current world (home, farm, furnace, villager, fishing). */
+    private static com.example.companion.job.DesignatedArea designatedAreas;
+
     /**
      * The registered entity type for the CompanionMob "brain" entity. Registered via
      * DeferredRegister so it happens at the RegisterEvent (when the entity_type registry is still
@@ -94,6 +97,18 @@ public final class CompanionManager {
     /** Returns the state for a companion UUID, or null if not tracked. */
     public static CompanionState getState(final UUID uuid) {
         return STATES.get(uuid);
+    }
+
+    /**
+     * Returns the designated areas for the current world, loading them from disk on first access.
+     * Jobs use this to find where their destination is.
+     */
+    public static synchronized com.example.companion.job.DesignatedArea getDesignatedAreas(
+            final MinecraftServer server) {
+        if (designatedAreas == null) {
+            designatedAreas = com.example.companion.job.DesignatedArea.load(server);
+        }
+        return designatedAreas;
     }
 
     /**
