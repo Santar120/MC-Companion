@@ -214,6 +214,49 @@ by atomized code:
 **10. Guarding**
 - At the home area, if it detects a hostile (zombie, skeleton — NOT a creeper, since creepers
   explode), it **kills them** to protect the home.
+- The player can walk freely inside the 5x5 safe space around home.
+
+**11. Organizing (chest-room sorting)**
+- A **chest room with signs** labeling each chest ("food", "ores", etc.).
+- The companion **sorts items autonomously** by the sign labels — whatever item type goes to its
+  labeled chest.
+- **Completion condition:** the job is DONE when the chest room / chests are full — there's no
+  further work. (Don't want chests full of potatoes everywhere.)
+
+### Job priority model (single primary job)
+
+The companion is a **companion, not an enemy** — it has **one primary job at a time**:
+
+1. **Follow/adventure is king:** once "follow me" is on, that means we're on an adventure —
+   **everything else is on pause**.
+2. **Guarding is the LAST RESORT / default:** the least important job — it's the basics. When
+   nothing has been designated, or everything else is done (chests full, inventory full, no more
+   smelting opportunities), it just **guards**. It's the fallback state.
+3. **Proactive autonomous work:** most of the time the companion is proactive on its own —
+   - Has a fishing rod → does fishing.
+   - A farm exists → does farming **until the chest is full or its gear breaks**.
+   - Smelting is always an opportunity: "let me check the chest and see what to smelt."
+   - When the player leaves (chunk loader on) and gives no directive → it **heads back to the
+     home destination** and does any of the above autonomously.
+4. **Light reporting:** if it has something to say, it says it casually — "oh, by the way, I was
+   doing the farming and the chest is full." No forced status spam.
+
+### Home designation
+
+- Walk inside the home structure and say **"this is our home"** (or "we're inside the home, do
+  you see it?") → it detects the **enclosed space** and tags it as home.
+- **5x5 outside the home = the safe space** — the companion is free to walk/wander there, and the
+  player can walk in it too.
+- Home anchors: guarding zone, junk chest, chunk-loader center, and the "head back home" default
+  when the player leaves.
+
+### Horses / stables — NOT MVP (deferred, like building)
+- "Let's get on our horses" → the companion **mounts its own horse** (it knows which one it tamed)
+  and rides along. Build stables.
+- Not a bad idea, but **no redstone / too complex for MVP** — same category as building. Defer.
+
+### Elytra / mountain travel — NOT MVP (niche)
+- Elytra are really hard to get; mountain travel with horses is nice but niche. Defer.
 
 ### Building — SKIPPED (deliberate compromise)
 - The AI can't build effectively; the **human builds their dream home** (they have the mental
@@ -252,11 +295,15 @@ companion "sees" the chest next to the area and knows its purpose:
 | Strip-mine mirroring | "Follow my lead on the left/right" | Mirror player's mining, retreat from lava |
 | Smelting | "This is the smelting destination area" | Detect furnaces, smelt, deposit |
 | Trading / villager-tag | "This is the villager area" / "we're in a village" | Tag village, trade; "forget the last village" overrides |
-| Guarding | Home area | Kill hostiles (zombies/skeletons, not creepers) |
+| Guarding | Home area (5x5 safe space) | Kill hostiles (zombies/skeletons, not creepers); the LAST-RESORT/default job |
+| Organizing | Chest room with signs ("food", "ores") | Sort items by label; done when chests are full |
 | Building | — | **SKIPPED** — human builds |
+| Horses / stables | — | **NOT MVP** — deferred (too complex, no redstone) |
 
 **Cross-cutting:** proximity-based TTS/STT (voice when player near, autonomous when away),
-chunk loader (4x4 chunks) for autonomous work.
+chunk loader (4x4 chunks) for autonomous work, single-primary-job priority model
+(follow pauses everything; guarding is the fallback; proactive work when player is away),
+light casual reporting ("by the way, the chest is full").
 
 ### Why this matters
 
