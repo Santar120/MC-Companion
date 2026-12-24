@@ -174,9 +174,24 @@ public final class CompanionAgent {
                 if (message == null || message.isBlank()) {
                     yield "Error: 'say' requires a non-empty 'message'.";
                 }
-                // Speech is shown overhead via the speech-bubble network packet.
+                // Speech bubbles ON -> overhead bubble; OFF -> paste into chat instead.
                 final String finalMessage = message;
-                server.execute(() -> CompanionSpeechPacket.sendToTrackers(companion, finalMessage));
+                final boolean bubbles = Boolean.TRUE.equals(CompanionConfig.SPEECH_BUBBLES.get());
+                server.execute(() -> {
+                    if (bubbles) {
+                        CompanionSpeechPacket.sendToTrackers(companion, finalMessage);
+                    } else {
+                        // Bubbles off: broadcast the message to chat (prefixed with the name).
+                        final String speakerName = companion.getCustomName() != null
+                            ? companion.getCustomName().getString() : "Companion";
+                        final net.minecraft.server.MinecraftServer srv = companion.level().getServer();
+                        if (srv != null) {
+                            srv.getPlayerList().broadcastSystemMessage(
+                                net.minecraft.network.chat.Component.literal("[" + speakerName + "] " + finalMessage),
+                                false);
+                        }
+                    }
+                });
                 yield "Said: " + message;
             }
             case "set_job" -> {
