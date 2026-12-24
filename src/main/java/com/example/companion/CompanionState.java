@@ -78,6 +78,12 @@ public final class CompanionState {
     private com.example.companion.job.FarmingJob farmingJob;
     /** The active smelting job instance (null when not smelting). */
     private com.example.companion.job.SmeltingJob smeltingJob;
+    /** The active animal-farming job instance (null when not tending animals). */
+    private com.example.companion.job.AnimalFarmingJob animalJob;
+    /** The active trading job instance (null when not trading). */
+    private com.example.companion.job.TradingJob tradingJob;
+    /** The active organizing job instance (null when not organizing). */
+    private com.example.companion.job.OrganizingJob organizingJob;
 
     public CompanionState(final java.util.UUID uuid) {
         this.uuid = uuid;
@@ -151,6 +157,36 @@ public final class CompanionState {
     /** Sets (or clears, with null) the active smelting job. */
     public void setSmeltingJob(final com.example.companion.job.SmeltingJob job) {
         this.smeltingJob = job;
+    }
+
+    /** Returns the active animal-farming job, or null if not tending animals. */
+    public com.example.companion.job.AnimalFarmingJob getAnimalJob() {
+        return animalJob;
+    }
+
+    /** Sets (or clears, with null) the active animal-farming job. */
+    public void setAnimalJob(final com.example.companion.job.AnimalFarmingJob job) {
+        this.animalJob = job;
+    }
+
+    /** Returns the active trading job, or null if not trading. */
+    public com.example.companion.job.TradingJob getTradingJob() {
+        return tradingJob;
+    }
+
+    /** Sets (or clears, with null) the active trading job. */
+    public void setTradingJob(final com.example.companion.job.TradingJob job) {
+        this.tradingJob = job;
+    }
+
+    /** Returns the active organizing job, or null if not organizing. */
+    public com.example.companion.job.OrganizingJob getOrganizingJob() {
+        return organizingJob;
+    }
+
+    /** Sets (or clears, with null) the active organizing job. */
+    public void setOrganizingJob(final com.example.companion.job.OrganizingJob job) {
+        this.organizingJob = job;
     }
 
     /** Appends a message to the history, enforcing the cap. */

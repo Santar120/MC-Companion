@@ -19,6 +19,12 @@ public enum Job {
     FARM("farm", "Farm the designated area"),
     /** Smelt at the designated furnace area: load smeltables, fuel, collect output. */
     SMELT("smelt", "Smelt at the furnace area"),
+    /** Tend animals at the designated pen: breed and collect products. */
+    ANIMAL("animal", "Tend the animals"),
+    /** Go to the designated village and be present for trading. */
+    TRADE("trade", "Trade at the village"),
+    /** Sort items in a sign-labeled chest room. */
+    ORGANIZE("organize", "Organize the chest room"),
     /** Idle — no active job. */
     IDLE("idle", "Do nothing");
 

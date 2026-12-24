@@ -40,23 +40,47 @@ public final class JobOrchestrator {
         state.setFollowJob(job == Job.FOLLOW ? new FollowJob() : null);
         state.setGuardJob(job == Job.GUARD ? new GuardJob() : null);
 
-        // Farming and smelting need a designated area + server to start, so they're initialized here.
+        // Area-based jobs need a designated area + server to start.
         String areaNote = "";
         state.setFarmingJob(null);
         state.setSmeltingJob(null);
-        if (job == Job.FARM || job == Job.SMELT) {
+        state.setAnimalJob(null);
+        state.setTradingJob(null);
+        state.setOrganizingJob(null);
+        if (job == Job.FARM || job == Job.SMELT || job == Job.ANIMAL
+                || job == Job.TRADE || job == Job.ORGANIZE) {
             if (companion.level() instanceof net.minecraft.server.level.ServerLevel level
                     && companion.level().getServer() != null) {
                 final var areas = com.example.companion.CompanionManager.getDesignatedAreas(
                     companion.level().getServer());
-                if (job == Job.FARM) {
-                    final FarmingJob farming = new FarmingJob();
-                    state.setFarmingJob(farming);
-                    areaNote = " " + farming.start(level, companion, areas, companion.level().getServer());
-                } else {
-                    final SmeltingJob smelting = new SmeltingJob();
-                    state.setSmeltingJob(smelting);
-                    areaNote = " " + smelting.start(level, companion, areas, companion.level().getServer());
+                final var server = companion.level().getServer();
+                switch (job) {
+                    case FARM -> {
+                        final FarmingJob farming = new FarmingJob();
+                        state.setFarmingJob(farming);
+                        areaNote = " " + farming.start(level, companion, areas, server);
+                    }
+                    case SMELT -> {
+                        final SmeltingJob smelting = new SmeltingJob();
+                        state.setSmeltingJob(smelting);
+                        areaNote = " " + smelting.start(level, companion, areas, server);
+                    }
+                    case ANIMAL -> {
+                        final AnimalFarmingJob animal = new AnimalFarmingJob();
+                        state.setAnimalJob(animal);
+                        areaNote = " " + animal.start(level, companion, areas, server);
+                    }
+                    case TRADE -> {
+                        final TradingJob trading = new TradingJob();
+                        state.setTradingJob(trading);
+                        areaNote = " " + trading.start(level, companion, areas, server);
+                    }
+                    case ORGANIZE -> {
+                        final OrganizingJob organizing = new OrganizingJob();
+                        state.setOrganizingJob(organizing);
+                        areaNote = " " + organizing.start(level, companion, areas, server);
+                    }
+                    default -> { /* not an area job */ }
                 }
             }
         }
@@ -88,6 +112,18 @@ public final class JobOrchestrator {
         if (job == Job.SMELT && smelting != null) {
             return "Current job: 'smelt' (" + job.description() + "). Status: " + smelting.status() + ".";
         }
+        final AnimalFarmingJob animal = state.getAnimalJob();
+        if (job == Job.ANIMAL && animal != null) {
+            return "Current job: 'animal' (" + job.description() + "). Status: " + animal.status() + ".";
+        }
+        final TradingJob trading = state.getTradingJob();
+        if (job == Job.TRADE && trading != null) {
+            return "Current job: 'trade' (" + job.description() + "). Status: " + trading.status() + ".";
+        }
+        final OrganizingJob organizing = state.getOrganizingJob();
+        if (job == Job.ORGANIZE && organizing != null) {
+            return "Current job: 'organize' (" + job.description() + "). Status: " + organizing.status() + ".";
+        }
         return "Current job: '" + job.id() + "' (" + job.description() + ").";
     }
 
@@ -101,9 +137,8 @@ public final class JobOrchestrator {
             // Fishing finds its own water via its detector, so it's always settable; if there's no
             // water nearby the job simply reports that and stops.
             case FISH -> true;
-            // Farming and smelting require a designated area; the jobs report if it's missing.
-            case FARM, SMELT -> true;
-            // Other area-based jobs require a designated area, which doesn't exist yet.
+            // Area-based jobs require a designated area; the jobs report if it's missing.
+            case FARM, SMELT, ANIMAL, TRADE, ORGANIZE -> true;
             default -> false;
         };
     }
