@@ -27,5 +27,8 @@ public final class ClientModInit {
 
         // Entity renderer for the companion brain (no-op; the Mannequin face is what renders).
         CompanionMobRenderer.init();
+
+        // Overhead speech-bubble renderer for companion speech.
+        CompanionSpeechBubbles.init();
     }
 }

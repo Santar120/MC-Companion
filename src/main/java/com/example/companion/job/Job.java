@@ -1,0 +1,47 @@
+package com.example.companion.job;
+
+/**
+ * The companion's job catalog. Each job is a pre-defined, reliable process (mechanics = code);
+ * the LLM only chooses WHICH job to run via the {@code set_job} tool. A job can only be set if its
+ * destination has been designated (guard rails live in {@link JobOrchestrator}).
+ *
+ * <p>MVP ships with a minimal set to prove the pattern; more jobs (farming, fishing, smelting,
+ * etc.) are added in later steps.</p>
+ */
+public enum Job {
+    /** Stay put and guard the home area — the default / last-resort job. */
+    GUARD("guard", "Guard the area"),
+    /** Follow the player (adventure, cave-diving, gathering). */
+    FOLLOW("follow", "Follow the player"),
+    /** Idle — no active job. */
+    IDLE("idle", "Do nothing");
+
+    private final String id;
+    private final String description;
+
+    Job(final String id, final String description) {
+        this.id = id;
+        this.description = description;
+    }
+
+    public String id() {
+        return id;
+    }
+
+    public String description() {
+        return description;
+    }
+
+    /** Returns the job with the given id, or null if unknown. */
+    public static Job fromId(final String id) {
+        if (id == null) {
+            return null;
+        }
+        for (final Job job : values()) {
+            if (job.id.equalsIgnoreCase(id)) {
+                return job;
+            }
+        }
+        return null;
+    }
+}

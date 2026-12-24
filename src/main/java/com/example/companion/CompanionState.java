@@ -1,0 +1,116 @@
+package com.example.companion;
+
+import com.example.companion.job.Job;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+
+/**
+ * Per-companion runtime state, held in {@link CompanionManager} and keyed by the companion's UUID.
+ *
+ * <p>Unlike the old project (which persisted sessions/memories to JSONL on disk), the companion is
+ * a single entity with a full context window, so its conversation lives in memory for the session.
+ * This keeps the foundation simple; persistent memory can be layered on later if needed.</p>
+ */
+public final class CompanionState {
+
+    /** One conversation message on the wire (system/user/assistant/tool). */
+    public static final class Message {
+        public final String role;
+        public String content;
+        /** Set for assistant messages that requested tool calls. */
+        public JsonArray toolCalls;
+        /** Set for tool result messages. */
+        public String toolCallId;
+        public String toolName;
+
+        public Message(final String role, final String content) {
+            this.role = role;
+            this.content = content;
+        }
+
+        /** Builds the OpenAI-wire JSON object for this message. */
+        public JsonObject toJson() {
+            final JsonObject obj = new JsonObject();
+            obj.addProperty("role", role);
+            if (content != null) {
+                obj.addProperty("content", content);
+            } else {
+                obj.add("content", com.google.gson.JsonNull.INSTANCE);
+            }
+            if (toolCalls != null && !toolCalls.isEmpty()) {
+                obj.add("tool_calls", toolCalls);
+            }
+            if (toolCallId != null) {
+                obj.addProperty("tool_call_id", toolCallId);
+            }
+            return obj;
+        }
+    }
+
+    private final java.util.UUID uuid;
+
+    /** The conversation history (most recent last), capped to a window. */
+    private final Deque<Message> history = new ArrayDeque<>();
+    /** Maximum number of history messages kept (full context window; generous cap). */
+    private static final int MAX_HISTORY = 200;
+
+    /** True while an LLM turn is running off-thread (prevents overlapping turns). */
+    public volatile boolean agentBusy = false;
+    /** Ticks since the last autonomous turn (for pacing). */
+    public int ticksSinceLastTurn = 0;
+
+    /** The currently active job. */
+    private Job currentJob = Job.IDLE;
+    /** Free-text personality/identity guide for the system prompt. */
+    private String personality = "";
+
+    public CompanionState(final java.util.UUID uuid) {
+        this.uuid = uuid;
+    }
+
+    public java.util.UUID uuid() {
+        return uuid;
+    }
+
+    public Job getCurrentJob() {
+        return currentJob;
+    }
+
+    public void setCurrentJob(final Job job) {
+        this.currentJob = job == null ? Job.IDLE : job;
+    }
+
+    public String getPersonality() {
+        return personality;
+    }
+
+    public void setPersonality(final String personality) {
+        this.personality = personality == null ? "" : personality;
+    }
+
+    /** Appends a message to the history, enforcing the cap. */
+    public void append(final Message message) {
+        history.addLast(message);
+        while (history.size() > MAX_HISTORY) {
+            history.removeFirst();
+        }
+    }
+
+    /** Returns a snapshot of the conversation history (most recent last). */
+    public List<Message> getHistory() {
+        synchronized (history) {
+            return new ArrayList<>(history);
+        }
+    }
+
+    /** Clears the conversation history (e.g. on a fresh start). */
+    public void clearHistory() {
+        synchronized (history) {
+            history.clear();
+        }
+    }
+}

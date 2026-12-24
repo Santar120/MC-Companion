@@ -1,0 +1,118 @@
+package com.example.companion;
+
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.permissions.PermissionProviderCheck;
+import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.decoration.Mannequin;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+
+/**
+ * The {@code /companion} command: spawn a companion in-world and customize its personality.
+ *
+ * <ul>
+ *   <li>{@code /companion spawn <name>} — spawn a companion in front of the executor.</li>
+ *   <li>{@code /companion personality <text>} — set the nearest companion's personality.</li>
+ * </ul>
+ */
+public final class CompanionCommand {
+    private CompanionCommand() {}
+
+    /** Requires game-master (cheat) permission to run these commands. */
+    private static final PermissionProviderCheck<CommandSourceStack> CHEAT_CHECK =
+        Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER));
+
+    /** Registers the command listener. Called once during mod construction. */
+    public static void register(final FMLJavaModLoadingContext context) {
+        RegisterCommandsEvent.BUS.addListener(CompanionCommand::onRegister);
+    }
+
+    public static void onRegister(final RegisterCommandsEvent event) {
+        event.getDispatcher().register(buildCommand());
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> buildCommand() {
+        return Commands.literal("companion")
+            .then(Commands.literal("spawn")
+                .requires(CHEAT_CHECK)
+                .then(Commands.argument("name", StringArgumentType.word())
+                    .executes(CompanionCommand::spawn)))
+            .then(Commands.literal("personality")
+                .requires(CHEAT_CHECK)
+                .then(Commands.argument("text", StringArgumentType.greedyString())
+                    .executes(CompanionCommand::setPersonality)));
+    }
+
+    /** Spawns a companion in front of the executing player. */
+    private static int spawn(final CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        final CommandSourceStack source = ctx.getSource();
+        final String name = StringArgumentType.getString(ctx, "name");
+
+        // Position in front of the executor (or at the command source position for consoles).
+        final Vec3 position;
+        final float yaw;
+        final Entity executor = source.getEntity();
+        if (executor != null) {
+            final float executorYaw = executor.getYRot();
+            final double offsetX = -Math.sin(Math.toRadians(executorYaw)) * 2.0D;
+            final double offsetZ = Math.cos(Math.toRadians(executorYaw)) * 2.0D;
+            position = new Vec3(executor.getX() + offsetX, executor.getY(), executor.getZ() + offsetZ);
+            yaw = executorYaw;
+        } else {
+            position = source.getPosition();
+            yaw = source.getRotation().y;
+        }
+
+        final Mannequin companion = CompanionManager.spawnCompanion(
+            source.getLevel(), name, position, yaw, "");
+        if (companion == null) {
+            throw new SimpleCommandExceptionType(Component.literal("Could not spawn the companion here.")).create();
+        }
+
+        source.sendSuccess(() -> Component.literal("Spawned companion '" + name + "'."), true);
+        return 1;
+    }
+
+    /** Sets the personality of the nearest companion to the executor. */
+    private static int setPersonality(final CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        final CommandSourceStack source = ctx.getSource();
+        final String text = StringArgumentType.getString(ctx, "text");
+
+        // Find the nearest companion to the executor.
+        final Entity executor = source.getEntity();
+        if (executor == null) {
+            throw new SimpleCommandExceptionType(Component.literal("Must be run by a player.")).create();
+        }
+        Mannequin nearest = null;
+        double nearestDist = Double.MAX_VALUE;
+        final AABB area = executor.getBoundingBox().inflate(64.0, 64.0, 64.0);
+        for (final net.minecraft.world.entity.Entity entity : executor.level().getEntities(
+                executor, area, e -> !e.isRemoved() && e.isAlive())) {
+            if (entity instanceof Mannequin mannequin && CompanionManager.getState(mannequin.getUUID()) != null) {
+                final double dist = executor.distanceToSqr(mannequin);
+                if (dist < nearestDist) {
+                    nearestDist = dist;
+                    nearest = mannequin;
+                }
+            }
+        }
+        if (nearest == null) {
+            throw new SimpleCommandExceptionType(Component.literal("No companion nearby.")).create();
+        }
+
+        CompanionManager.setPersonality(nearest.getUUID(), text);
+        source.sendSuccess(() -> Component.literal("Set the companion's personality."), true);
+        return 1;
+    }
+}

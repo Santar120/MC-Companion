@@ -45,11 +45,10 @@ public final class CompanionSpeechPacket {
             })
             .decoder(buf -> new Speech(buf.readUUID(), buf.readUtf(32767)))
             // consumerMainThread runs the handler on the client main thread (it enqueues the work
-            // and marks the packet handled), so we can touch game state directly.
-            .consumerMainThread((speech, context) -> {
-                // Speech-bubble rendering is wired in a later step; log for now.
-                LOGGER.debug("[Companion speech] {} said: {}", speech.entityId(), speech.message());
-            })
+            // and marks the packet handled), so we can touch game state directly. The handler lives
+            // in the client-only CompanionClient, which forwards to the speech-bubble renderer.
+            .consumerMainThread((speech, context) ->
+                com.example.companion.client.CompanionClient.onSpeech(speech.entityId(), speech.message()))
             .add();
 
         LOGGER.info("Companion speech channel registered");

@@ -1,0 +1,69 @@
+package com.example.companion.job;
+
+import com.example.companion.CompanionState;
+import net.minecraft.world.entity.decoration.Mannequin;
+
+/**
+ * The minimal job orchestrator: holds the companion's current job and enforces the guard rails for
+ * the {@code set_job} / {@code view_job} tools.
+ *
+ * <p>Guard rail: a job can only be set if its destination has been designated. For the MVP, only
+ * {@link Job#FOLLOW} and {@link Job#IDLE} are always available (they need no designated area);
+ * area-based jobs (farming, fishing, etc.) will check their designated area here once those jobs
+ * land in step 3.</p>
+ */
+public final class JobOrchestrator {
+    private JobOrchestrator() {}
+
+    /**
+     * Attempts to set the companion's job. Returns a result string for the LLM: either a success
+     * confirmation or a guard-rail error explaining why the job can't be set.
+     */
+    public static String setJob(final CompanionState state, final Mannequin companion, final String jobId) {
+        final Job job = Job.fromId(jobId);
+        if (job == null) {
+            return "Error: unknown job '" + jobId + "'. Available jobs: " + availableJobs();
+        }
+
+        // Guard rail: area-based jobs require a designated destination. MVP only has follow/idle.
+        if (!isDesignated(job, companion)) {
+            return "Error: the '" + job.id() + "' job hasn't been set up yet (its destination isn't "
+                + "designated). Ask the player to designate it first.";
+        }
+
+        final Job previous = state.getCurrentJob();
+        state.setCurrentJob(job);
+        return "Switched job from '" + previous.id() + "' to '" + job.id() + "' (" + job.description() + ").";
+    }
+
+    /** Returns a description of the current job for the {@code view_job} tool. */
+    public static String viewJob(final CompanionState state) {
+        final Job job = state.getCurrentJob();
+        return "Current job: '" + job.id() + "' (" + job.description() + ").";
+    }
+
+    /**
+     * Whether a job's destination is designated and it can run. MVP: follow and idle need no area;
+     * everything else requires a designated destination (none exist yet).
+     */
+    private static boolean isDesignated(final Job job, final Mannequin companion) {
+        return switch (job) {
+            case FOLLOW, IDLE, GUARD -> true;
+            // Area-based jobs (farming, fishing, smelting, ...) require a designated area, which
+            // doesn't exist yet. They'll check their designated area here in step 3.
+            default -> false;
+        };
+    }
+
+    /** A comma-separated list of job ids the LLM can attempt to set. */
+    public static String availableJobs() {
+        final StringBuilder sb = new StringBuilder();
+        for (final Job job : Job.values()) {
+            if (sb.length() > 0) {
+                sb.append(", ");
+            }
+            sb.append(job.id());
+        }
+        return sb.toString();
+    }
+}

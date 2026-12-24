@@ -1,6 +1,12 @@
 package com.example.companion;
 
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -9,6 +15,7 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.ServerChatEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -18,11 +25,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Central manager for the companion: entity registration, attribute suppliers, spawning, and the
- * server-tick hook where future job orchestration will live.
+ * Central manager for the companion: entity registration, attribute suppliers, spawning, the
+ * per-companion state registry, chat wiring, and the server-tick autonomy loop.
  */
 public final class CompanionManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(CompanionManager.class);
+
+    /** Per-companion runtime state, keyed by the companion (Mannequin "face") UUID. */
+    private static final Map<UUID, CompanionState> STATES = new ConcurrentHashMap<>();
+
+    /** Hearing range (blocks): a player must be this close for their chat to reach the companion. */
+    private static final double HEARING_RANGE = 32.0;
 
     /**
      * The registered entity type for the CompanionMob "brain" entity. Registered via
@@ -62,15 +75,133 @@ public final class CompanionManager {
         EntityAttributeCreationEvent.BUS.addListener(
             event -> event.put(COMPANION_MOB_TYPE.get(), CompanionMob.createAttributes().build()));
 
-        // Server-tick hook: the home for future job orchestration (step 2). For now, a no-op
-        // placeholder so the wiring exists.
+        // Server-tick hook: drives autonomous LLM turns (paced) for each companion.
         TickEvent.ServerTickEvent.Pre.BUS.addListener(CompanionManager::onServerTick);
+
+        // Chat wiring: nearby player chat reaches the companion and triggers a reply.
+        ServerChatEvent.BUS.addListener(CompanionManager::onServerChat);
+
+        // /companion command (spawn + personality customization).
+        CompanionCommand.register(context);
 
         LOGGER.info("Companion manager registered");
     }
 
+    /** Returns the state for a companion UUID, or null if not tracked. */
+    public static CompanionState getState(final UUID uuid) {
+        return STATES.get(uuid);
+    }
+
+    /**
+     * Server tick: for each tracked companion that isn't busy and has waited long enough (paced by
+     * {@code turnPacingTicks}), kick off an autonomous LLM turn off the main thread.
+     */
     private static void onServerTick(final TickEvent.ServerTickEvent.Pre event) {
-        // Step 2 (foundation) will add the job orchestrator and LLM agent turn loop here.
+        if (STATES.isEmpty()) {
+            return;
+        }
+        final MinecraftServer server = event.server();
+        if (server == null) {
+            return;
+        }
+        // Only run autonomy on the server thread (the tick event already runs there, but guard
+        // against any off-thread dispatch).
+        if (!server.isSameThread()) {
+            return;
+        }
+
+        final Integer pacingCfg = CompanionConfig.TURN_PACING_TICKS.get();
+        final int pacing = pacingCfg != null && pacingCfg > 0 ? pacingCfg : 40;
+
+        for (final Map.Entry<UUID, CompanionState> entry : STATES.entrySet()) {
+            final CompanionState state = entry.getValue();
+            if (state.agentBusy) {
+                continue;
+            }
+            state.ticksSinceLastTurn++;
+            if (state.ticksSinceLastTurn < pacing) {
+                continue;
+            }
+
+            final Mannequin companion = findCompanion(server, entry.getKey());
+            if (companion == null) {
+                continue; // Face gone (despawned/removed); state will be cleaned up elsewhere.
+            }
+
+            state.ticksSinceLastTurn = 0;
+            state.agentBusy = true;
+            final MinecraftServer finalServer = server;
+            net.minecraft.util.Util.backgroundExecutor().execute(() -> {
+                try {
+                    final CompanionAgent agent = new CompanionAgent(finalServer, companion, state,
+                        new com.example.companion.llm.LlmClient());
+                    // Autonomous turn: a light nudge prompt so the companion can act on its own
+                    // (report status, switch jobs, etc.) without the player saying anything.
+                    agent.runTurn("(autonomous check-in: briefly consider your current job and whether "
+                        + "anything needs your attention; if nothing does, say nothing by returning an "
+                        + "empty response.)");
+                } catch (final Exception e) {
+                    LOGGER.error("Autonomous turn failed for companion {}", entry.getKey(), e);
+                } finally {
+                    state.agentBusy = false;
+                }
+            });
+        }
+    }
+
+    /**
+     * Chat wiring: when a player speaks, if a companion is nearby, trigger an LLM turn so the
+     * companion hears and replies (via speech bubble).
+     */
+    private static void onServerChat(final ServerChatEvent event) {
+        final ServerPlayer player = event.getPlayer();
+        final String message = event.getMessage().getString();
+        if (message == null || message.isEmpty()) {
+            return;
+        }
+        final MinecraftServer server = player.level().getServer();
+        if (server == null) {
+            return;
+        }
+
+        for (final Map.Entry<UUID, CompanionState> entry : STATES.entrySet()) {
+            final Mannequin companion = findCompanion(server, entry.getKey());
+            if (companion == null || player.distanceTo(companion) > HEARING_RANGE) {
+                continue;
+            }
+            final CompanionState state = entry.getValue();
+            if (state.agentBusy) {
+                continue; // Already thinking; skip to avoid overlapping turns.
+            }
+
+            final String prompt = player.getGameProfile().name() + ": " + message;
+            state.agentBusy = true;
+            state.ticksSinceLastTurn = 0;
+            final MinecraftServer finalServer = server;
+            net.minecraft.util.Util.backgroundExecutor().execute(() -> {
+                try {
+                    final CompanionAgent agent = new CompanionAgent(finalServer, companion, state,
+                        new com.example.companion.llm.LlmClient());
+                    agent.runTurn(prompt);
+                } catch (final Exception e) {
+                    LOGGER.error("Chat turn failed for companion {}", entry.getKey(), e);
+                } finally {
+                    state.agentBusy = false;
+                }
+            });
+            break; // One companion responds to a given chat message.
+        }
+    }
+
+    /** Finds a companion (Mannequin face) by UUID across all levels, or null. */
+    private static Mannequin findCompanion(final MinecraftServer server, final UUID uuid) {
+        for (final ServerLevel level : server.getAllLevels()) {
+            final net.minecraft.world.entity.Entity entity = level.getEntity(uuid);
+            if (entity instanceof Mannequin mannequin) {
+                return mannequin;
+            }
+        }
+        return null;
     }
 
     /**
@@ -81,7 +212,8 @@ public final class CompanionManager {
      * @return the spawned Mannequin (the "face"), or {@code null} if the entities could not be
      *         added to the world (e.g. duplicate UUID or already-removed entity).
      */
-    public static Mannequin spawnCompanion(final Level level, final String name, final Vec3 position, final float yaw) {
+    public static Mannequin spawnCompanion(final Level level, final String name, final Vec3 position,
+                                           final float yaw, final String personality) {
         // Create the CompanionMob "brain" entity (invisible, does all the navigation work).
         final EntityType<CompanionMob> type = COMPANION_MOB_TYPE.get();
         final CompanionMob brain = type.create(level, EntitySpawnReason.COMMAND);
@@ -113,8 +245,26 @@ public final class CompanionManager {
             return null;
         }
 
+        // Register the companion's runtime state (conversation, job, personality).
+        final CompanionState state = new CompanionState(mannequin.getUUID());
+        state.setPersonality(personality);
+        STATES.put(mannequin.getUUID(), state);
+
         LOGGER.info("Spawned companion '{}' (brain {} at {}, face {})",
             name, brain.getUUID(), position, mannequin.getUUID());
         return mannequin;
+    }
+
+    /**
+     * Sets a companion's personality (identity guide for the system prompt). Returns true if the
+     * companion was found and updated.
+     */
+    public static boolean setPersonality(final UUID uuid, final String personality) {
+        final CompanionState state = STATES.get(uuid);
+        if (state == null) {
+            return false;
+        }
+        state.setPersonality(personality);
+        return true;
     }
 }
