@@ -102,7 +102,7 @@ public final class JobOrchestrator {
                     case QUARRY -> {
                         final QuarryingJob quarrying = new QuarryingJob();
                         state.setQuarryingJob(quarrying);
-                        areaNote = " " + quarrying.start(level, companion, areas, server);
+                        areaNote = " " + quarrying.start(level, companion, areas, server, null);
                     }
                     default -> { /* not an area job */ }
                 }
