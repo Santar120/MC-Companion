@@ -151,14 +151,59 @@ it. Example — a 5x5 farming perimeter:
 This is the model for ALL jobs: **a designated area + a deterministic algorithm = a job the code
 runs while the LLM just observes and converses.**
 
+### The job catalog
+
+The companion has these jobs, each designated by the player (conversation or marked area) and run
+by atomized code:
+
+**1. Farming**
+- Designate the area (marked perimeter / "this is the farming area"). The AI doesn't need exact
+  coords — it selects the job and automatically heads to the marked area.
+- The area is pre-tilled by the player (dirt tilled, water spot in the middle, fenced). On the
+  backend the AI **detects the tilled dirt** and persists each spot as "till area" (saved in the
+  program, not hard-coded).
+- **Secondary objective (what to plant):** "let's grow potatoes" → potatoes; "potatoes and corn" →
+  both; or "whatever's lowest in the chest."
+- **Farm chest:** a chest next to the tilled dirt = the farm output chest (put food in it).
+
+**2. Fishing**
+- Walk to the water (dock/deck/port) and say "this is the fishing area." The AI finds the
+  closest/largest water and walks there.
+- A 3x3/5x5 walking area; when on it and seeing water, it **casts the line** (animation is code).
+- The AI just **changes the job to fishing** — casting/reeling is automated.
+- **Catch chest:** a chest next to the fishing area = storage for catchings (fish AND whatever
+  else fishing yields).
+
+**3. Adventure / Following**
+- "Follow me" → the companion follows (adventures, cave-diving, gathering).
+- The only job that might NOT have a chest (you're out and about).
+- At home, designate a **"dump your junk" chest** (a subroom) — the companion dumps unwanted items
+  (collected ore, things not needed) there when it returns home.
+- **Exception:** the companion keeps its **tools and armor** (never dumps those).
+
+**4. Animal farming**
+- Inside a fence with gates. "This is the cattle destination" / "this is the chicken destination" →
+  it knows the animal type. Walk to the pen/coop, designate the type, and it tends them.
+
+**5. Crafting (self-sufficiency)**
+- The companion can **craft its own tools** (open the chest, grab materials, make an iron pickaxe
+  if there's iron). If it can't (no materials), it just **asks the player** — not a big deal.
+
+### The chest convention (elegant, consistent)
+
+**A chest next to a designated area = that area's output/storage chest.** No complex config — the
+companion "sees" the chest next to the area and knows its purpose:
+- Farm chest (next to tilled dirt) → farm output
+- Fishing chest (next to fishing area) → catchings
+- Junk chest (a subroom at home) → dumped unwanted items
+- The companion keeps its tools/armor (never dumps those)
+
 ### Why this matters
 
 This is the antidote to the old project's failure mode. The old NPC had to *decide and execute*
 every micro-action (place this block, mine that log) — and fumbled. The new model **removes the
 mechanics from the LLM entirely.** The LLM sets a job; code executes it reliably. The LLM's only
 jobs are conversation, observation, and high-level job selection.
-matches a real companion: following you, watching for the thing you're hunting (iron), grabbing
-useful stuff along the way, and always alert for threats.
 
 ### Designation (open question — how do objectives get set?)
 
