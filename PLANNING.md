@@ -258,6 +258,35 @@ The companion is a **companion, not an enemy** — it has **one primary job at a
 ### Elytra / mountain travel — NOT MVP (niche)
 - Elytra are really hard to get; mountain travel with horses is nice but niche. Defer.
 
+### Village detection — use Minecraft's built-in system
+- Minecraft **already has village detection**: the game tracks villages via **POIs (points of
+  interest)** — beds, bells, and job-site blocks. A `Village` object per chunk section counts the
+  POIs, and villagers use this to claim beds and link to job sites.
+- For the companion's "we're in a village" tagging, we can **leverage the game's own village/POI
+  tracking** instead of writing our own detector. (Verify the exact API against the target MC
+  version's source at implementation time.)
+
+### Job switching — `set_job` / `view_job` tools
+- The LLM switches jobs with a **`set_job(job)` tool** — called based on conversation
+  ("let's grow potatoes" → farming; "follow me" → follow).
+- A **`view_job` tool** lets the LLM (and player) see the current job and its status.
+- **Guard rails:** if the LLM tries to set a job that **hasn't been designated/set up yet**, the
+  tool returns an error ("that job hasn't been set up yet" / "not properly created") — the
+  companion can't run a job whose destination doesn't exist.
+
+### Gear & tools — craft only what's needed
+- The companion **crafts its own gear as long as materials exist**, and **only what it needs**:
+  if its axe breaks, it crafts an axe — it won't just build axes endlessly.
+- Same for pickaxes, swords, etc. No materials → ask the player.
+
+### Beds & death — beds are the spawn point
+- Once the home is set up and **beds are placed**, the player says **"do you see the beds?"** and
+  assigns them: "you take the left one, I'll take the right one" — or for bunk beds, "I'll take the
+  top bed, you take the bottom."
+- **The assigned bed becomes the companion's spawn point.**
+- **On death:** the companion respawns at its bed/spawn point, but **all memories and data stay
+  intact** — the player can just walk back: "oh man, I died, that was a long journey back."
+
 ### Building — SKIPPED (deliberate compromise)
 - The AI can't build effectively; the **human builds their dream home** (they have the mental
   compute). Clean division of labor: human builds, companion assists with jobs.
@@ -430,12 +459,22 @@ These pieces work and can be reused/adapted for the next mod:
 
 ## Open questions to resolve when starting the next mod
 
-- [ ] Single entity vs. dual-entity? (Lean: single, well-designed, to avoid drift/sync issues)
-- [ ] How are destinations designated? (Player command? NPC decides? Both?)
-- [ ] How does the LLM "see for context" without controlling movement? (Passive perception feed?)
-- [ ] Job-switching mechanics: how does "I'll farm" trigger the auto-navigate + run?
-- [ ] What's the minimal LLM surface? (Maybe just: chat + a few job-choice decisions?)
+- [x] ~~Single entity vs. dual-entity?~~ → **DECIDED: keep dual-entity** (AvatarRenderer requires
+  `Avatar & ClientAvatarEntity`; PathNavigation requires `Mob`; Java has no multiple inheritance —
+  a single entity with both player look AND pathfinding is impossible).
+- [x] ~~How does the LLM switch jobs?~~ → **DECIDED: `set_job` / `view_job` tools** with guard
+  rails (can't set a job whose destination isn't designated).
+- [x] ~~How are destinations designated?~~ → **DECIDED: conversation-driven** ("this is the X
+  area" / "this is our home") + marked areas (redstone circle for farm, chest convention). No
+  command line.
+- [x] ~~Death handling?~~ → **DECIDED: beds are spawn points**; on death, respawn at bed with
+  memories intact; player walks back.
+- [ ] How does the LLM "see for context" without controlling movement? (Passive perception feed —
+  reuse the old project's pull-based perception?)
+- [ ] What's the minimal LLM surface? (chat + set_job/view_job + observation?)
 - [ ] Mod loader / MC version for the next mod? (Forge again, or Fabric?)
+- [ ] Generic area-detection system vs. per-job detectors? (Scan nearby blocks for patterns:
+  tilled dirt, water, fences, chests, signs, beds — or one detector per job?)
 
 ---
 
