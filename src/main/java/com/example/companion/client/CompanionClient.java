@@ -27,14 +27,18 @@ public final class CompanionClient {
         CompanionSpeechBubbles.onSpeech(entityId, message);
     }
 
+    /** How long (ms) to wait after switching the camera so the renderer produces a POV frame. */
+    private static final long POV_SETTLE_MS = 120;
+
     /**
      * Called on the client main thread when the server asks for a screenshot (the companion's
-     * {@code sight} tool). Captures the current game view, encodes it as a base64 PNG, and sends it
-     * back to the server.
+     * {@code sight} tool). Captures a <b>true companion-POV</b> image: it temporarily points the
+     * game's camera at the companion's brain (so the world renders from the companion's eyes),
+     * waits for a frame to render, captures the framebuffer, sends it back, and restores the
+     * player's camera.
      *
-     * <p>Note: this captures the player's current view (the main render target), which is a
-     * practical proxy for the companion's surroundings since the companion is usually near the
-     * player. A true companion-POV render would require a custom render pass.</p>
+     * <p>This uses the game's own render pipeline via {@link Minecraft#setCameraEntity}, so it's
+     * safe (no manual matrix math) and gives a genuine first-person view from the companion.</p>
      */
     public static void onSightRequest(final UUID requestId, final UUID companionId) {
         final Minecraft minecraft = Minecraft.getInstance();
@@ -42,8 +46,41 @@ public final class CompanionClient {
             LOGGER.debug("Sight request ignored: not in a world");
             return;
         }
+
+        // Find the companion's brain (CompanionMob) to use as the camera entity. The brain carries
+        // the companion's position and movement rotation. Fall back to the face if no brain.
+        final net.minecraft.world.entity.Entity cameraEntity = findCompanionCameraEntity(minecraft, companionId);
+        if (cameraEntity == null) {
+            LOGGER.debug("Sight request ignored: companion {} not found on client", companionId);
+            return;
+        }
+
+        final net.minecraft.world.entity.Entity previousCamera = minecraft.getCameraEntity();
         try {
-            // Capture the main render target into a NativeImage, then encode it as a PNG.
+            // Point the camera at the companion so the next frames render from its POV.
+            minecraft.setCameraEntity(cameraEntity);
+
+            // Wait for the renderer to produce a frame from the new camera, then capture on the
+            // main thread. A short real-time delay lets several frames render.
+            java.util.concurrent.CompletableFuture.delayedExecutor(POV_SETTLE_MS,
+                    java.util.concurrent.TimeUnit.MILLISECONDS)
+                .execute(() -> minecraft.execute(() -> {
+                    try {
+                        captureAndSend(minecraft, requestId);
+                    } finally {
+                        // Restore the player's camera.
+                        minecraft.setCameraEntity(previousCamera);
+                    }
+                }));
+        } catch (final Exception e) {
+            LOGGER.error("Failed to capture companion-POV screenshot", e);
+            minecraft.setCameraEntity(previousCamera);
+        }
+    }
+
+    /** Captures the main render target, encodes it as a base64 PNG, and sends it to the server. */
+    private static void captureAndSend(final Minecraft minecraft, final UUID requestId) {
+        try {
             Screenshot.takeScreenshot(minecraft.gameRenderer.mainRenderTarget(), nativeImage -> {
                 try {
                     final java.awt.image.BufferedImage buffered =
@@ -56,7 +93,6 @@ public final class CompanionClient {
                     ImageIO.write(buffered, "png", out);
                     final String base64 = com.example.companion.network.SightManager.encode(out.toByteArray());
 
-                    // Send the screenshot back to the server on the main thread.
                     minecraft.execute(() ->
                         com.example.companion.network.CompanionSpeechPacket.sendSightResponse(requestId, base64));
                 } catch (final Exception e) {
@@ -66,5 +102,25 @@ public final class CompanionClient {
         } catch (final Exception e) {
             LOGGER.error("Failed to capture sight screenshot", e);
         }
+    }
+
+    /**
+     * Finds the entity to use as the companion's camera: its brain (CompanionMob, which carries the
+     * movement rotation) if present, otherwise the visible face (Mannequin).
+     */
+    private static net.minecraft.world.entity.Entity findCompanionCameraEntity(final Minecraft minecraft,
+                                                                               final UUID companionId) {
+        if (minecraft.level == null) {
+            return null;
+        }
+        // Prefer the brain (CompanionMob) — it has the companion's movement rotation.
+        for (final net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
+            if (entity instanceof com.example.companion.CompanionMob brain
+                    && companionId.equals(brain.getLinkedMannequinUuid())) {
+                return brain;
+            }
+        }
+        // Fall back to the face (Mannequin) if no brain is loaded.
+        return minecraft.level.getEntity(companionId);
     }
 }
