@@ -88,6 +88,8 @@ public final class CompanionState {
     private com.example.companion.job.OrganizingJob organizingJob;
     /** The active crafting job instance (null when not crafting). */
     private com.example.companion.job.CraftingJob craftingJob;
+    /** The active quarrying job instance (null when not quarrying). */
+    private com.example.companion.job.QuarryingJob quarryingJob;
 
     public CompanionState(final java.util.UUID uuid) {
         this.uuid = uuid;
@@ -201,6 +203,16 @@ public final class CompanionState {
     /** Sets (or clears, with null) the active crafting job. */
     public void setCraftingJob(final com.example.companion.job.CraftingJob job) {
         this.craftingJob = job;
+    }
+
+    /** Returns the active quarrying job, or null if not quarrying. */
+    public com.example.companion.job.QuarryingJob getQuarryingJob() {
+        return quarryingJob;
+    }
+
+    /** Sets (or clears, with null) the active quarrying job. */
+    public void setQuarryingJob(final com.example.companion.job.QuarryingJob job) {
+        this.quarryingJob = job;
     }
 
     /** Appends a message to the history, enforcing the cap. */

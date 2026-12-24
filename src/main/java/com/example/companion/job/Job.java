@@ -27,6 +27,8 @@ public enum Job {
     ORGANIZE("organize", "Organize the chest room"),
     /** Craft missing/broken tools from inventory materials (self-sufficiency). */
     CRAFT("craft", "Craft tools from materials"),
+    /** Quarry: dig a staircase straight down from a designated spot. */
+    QUARRY("quarry", "Quarry straight down"),
     /** Idle — no active job. */
     IDLE("idle", "Do nothing");
 
