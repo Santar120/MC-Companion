@@ -87,6 +87,11 @@ public final class AutoCoordinator {
             case RESTOCKING -> {
                 // Grab torches/pickaxes from the home chests, then resume.
                 restock(level, face, areas, server);
+                // While at home, repair any nearly-broken diamond/iron tools (at the anvil).
+                final String repaired = com.example.companion.job.ToolRepair.repairIfNeeded(face);
+                if (repaired != null) {
+                    LOGGER.info("Coordinator: repaired a {} at the anvil", repaired);
+                }
                 state.setCoordinatorMode(AutoCoordinatorMode.IDLE);
                 return true;
             }
@@ -114,6 +119,11 @@ public final class AutoCoordinator {
                 // Dump the inventory into the home chests, then clear (free to pick the next job).
                 final int dumped = DumpInventory.dump(level, face, areas, server);
                 LOGGER.info("Coordinator: dumped {} item(s)", dumped);
+                // While at home, repair any nearly-broken diamond/iron tools (at the anvil).
+                final String repaired = com.example.companion.job.ToolRepair.repairIfNeeded(face);
+                if (repaired != null) {
+                    LOGGER.info("Coordinator: repaired a {} at the anvil", repaired);
+                }
                 state.setCoordinatorMode(AutoCoordinatorMode.IDLE);
                 return true;
             }
