@@ -131,33 +131,78 @@ public final class CompanionMemory {
         if (server == null) {
             return null;
         }
-        final Path path = memoryDir(server, uuid).resolve(MEMORY_FILE);
-        if (!Files.exists(path)) {
-            return null;
-        }
-        try {
-            final JsonObject root = GSON.fromJson(Files.readString(path, StandardCharsets.UTF_8), JsonObject.class);
-            return root != null && root.has("personality") && !root.get("personality").isJsonNull()
-                ? root.get("personality").getAsString() : null;
-        } catch (final Exception e) {
-            LOGGER.warn("Failed to load companion personality for {}", uuid, e);
-            return null;
-        }
+        final JsonObject root = loadMemoryRoot(server, uuid);
+        return root != null && root.has("personality") && !root.get("personality").isJsonNull()
+            ? root.get("personality").getAsString() : null;
     }
 
     /** Saves the companion's persistent personality. */
     public static void savePersonality(final MinecraftServer server, final UUID uuid, final String personality) {
+        final JsonObject root = loadMemoryRoot(server, uuid);
+        if (root == null) {
+            return;
+        }
+        root.addProperty("personality", personality == null ? "" : personality);
+        writeMemoryRoot(server, uuid, root);
+    }
+
+    /** Loads the companion's respawn/spawn point (bed), or null if none set. */
+    public static int[] loadSpawnPoint(final MinecraftServer server, final UUID uuid) {
+        final JsonObject root = loadMemoryRoot(server, uuid);
+        if (root == null || !root.has("spawn") || !root.get("spawn").isJsonObject()) {
+            return null;
+        }
+        final JsonObject spawn = root.getAsJsonObject("spawn");
+        return new int[]{
+            spawn.get("x").getAsInt(), spawn.get("y").getAsInt(), spawn.get("z").getAsInt()
+        };
+    }
+
+    /** Saves the companion's respawn/spawn point (bed). */
+    public static void saveSpawnPoint(final MinecraftServer server, final UUID uuid,
+                                      final int x, final int y, final int z) {
+        final JsonObject root = loadMemoryRoot(server, uuid);
+        if (root == null) {
+            return;
+        }
+        final JsonObject spawn = new JsonObject();
+        spawn.addProperty("x", x);
+        spawn.addProperty("y", y);
+        spawn.addProperty("z", z);
+        root.add("spawn", spawn);
+        writeMemoryRoot(server, uuid, root);
+    }
+
+    /** Loads the memory.json root object (creating an empty one in memory if the file is absent). */
+    private static JsonObject loadMemoryRoot(final MinecraftServer server, final UUID uuid) {
+        if (server == null) {
+            return null;
+        }
+        final Path path = memoryDir(server, uuid).resolve(MEMORY_FILE);
+        if (Files.exists(path)) {
+            try {
+                final JsonObject root = GSON.fromJson(Files.readString(path, StandardCharsets.UTF_8), JsonObject.class);
+                if (root != null) {
+                    return root;
+                }
+            } catch (final Exception e) {
+                LOGGER.warn("Failed to load companion memory for {}", uuid, e);
+            }
+        }
+        return new JsonObject();
+    }
+
+    /** Writes the memory.json root object to disk. */
+    private static void writeMemoryRoot(final MinecraftServer server, final UUID uuid, final JsonObject root) {
         if (server == null) {
             return;
         }
         try {
             final Path path = memoryDir(server, uuid).resolve(MEMORY_FILE);
             Files.createDirectories(path.getParent());
-            final JsonObject root = new JsonObject();
-            root.addProperty("personality", personality == null ? "" : personality);
             Files.writeString(path, GSON.toJson(root), StandardCharsets.UTF_8);
         } catch (final Exception e) {
-            LOGGER.error("Failed to save companion personality for {}", uuid, e);
+            LOGGER.error("Failed to save companion memory for {}", uuid, e);
         }
     }
 }

@@ -18,6 +18,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.ServerChatEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
@@ -92,6 +93,9 @@ public final class CompanionManager {
 
         // Auto-spawn: when enabled in the config, spawn the companion when a world loads.
         ServerStartedEvent.BUS.addListener(CompanionManager::onServerStarted);
+
+        // Death handling: respawn the companion at its bed/spawn point with memories intact.
+        LivingDeathEvent.BUS.addListener(CompanionManager::onLivingDeath);
 
         // /companion command (spawn + personality customization; kept for debugging/creative).
         CompanionCommand.register(context);
@@ -467,6 +471,88 @@ public final class CompanionManager {
             personality != null ? personality : "");
         if (companion != null) {
             LOGGER.info("Auto-spawned companion '{}' on world load", name);
+        }
+    }
+
+    /**
+     * Death handling: when a companion dies, respawn it at its bed/spawn point (or the world spawn)
+     * with its memories intact. The companion keeps its UUID, so its persistent memory (conversation
+     * + personality) is automatically preserved — the player can just walk back to it.
+     */
+    private static void onLivingDeath(final LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof Mannequin dead)) {
+            return;
+        }
+        final UUID uuid = dead.getUUID();
+        final CompanionState state = STATES.get(uuid);
+        if (state == null) {
+            return; // Not a tracked companion.
+        }
+        if (!(dead.level() instanceof ServerLevel level) || level.getServer() == null) {
+            return;
+        }
+        final MinecraftServer server = level.getServer();
+
+        LOGGER.info("Companion {} died — respawning at its bed/spawn point", uuid);
+
+        // Determine the respawn position: the saved bed/spawn point, or the world spawn.
+        int[] spawn = CompanionMemory.loadSpawnPoint(server, uuid);
+        final net.minecraft.core.BlockPos respawnPos;
+        if (spawn != null) {
+            respawnPos = new net.minecraft.core.BlockPos(spawn[0], spawn[1], spawn[2]);
+        } else {
+            respawnPos = level.getRespawnData().globalPos().pos();
+        }
+        // Snap to a safe Y (surface) so it doesn't respawn inside the ground.
+        final int safeY = level.getHeight(
+            net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+            respawnPos.getX(), respawnPos.getZ());
+        final net.minecraft.core.BlockPos safePos = new net.minecraft.core.BlockPos(
+            respawnPos.getX(), safeY, respawnPos.getZ());
+
+        // Remove the dead face AND its old brain (a stale brain would linger at the death position).
+        final net.minecraft.world.entity.Mob oldBrain = findLinkedBrain(level, uuid);
+        if (oldBrain != null) {
+            oldBrain.discard();
+        }
+        dead.discard();
+        STATES.remove(uuid);
+
+        // Respawn a fresh face with the SAME UUID (so memory persists), at the respawn point.
+        final Mannequin revived = new Mannequin(net.minecraft.world.entity.EntityTypes.MANNEQUIN, level);
+        revived.setUUID(uuid);
+        revived.setCustomName(dead.getCustomName());
+        revived.setCustomNameVisible(true);
+        revived.absSnapTo(safePos.getX() + 0.5, safePos.getY(), safePos.getZ() + 0.5, dead.getYRot(), 0.0F);
+        revived.setHealth(revived.getMaxHealth());
+
+        // Create a fresh brain and link it.
+        final EntityType<CompanionMob> type = COMPANION_MOB_TYPE.get();
+        final CompanionMob brain = type.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        if (brain != null) {
+            brain.absSnapTo(safePos.getX() + 0.5, safePos.getY(), safePos.getZ() + 0.5, dead.getYRot(), 0.0F);
+            brain.setLinkedMannequinUuid(revived.getUUID());
+            level.addFreshEntity(brain);
+        }
+
+        if (level.addFreshEntity(revived)) {
+            // Restore the runtime state (personality is reloaded from memory; the conversation lives
+            // in memory.json keyed by UUID, so it's already intact).
+            final CompanionState newState = new CompanionState(uuid);
+            final String personality = CompanionMemory.loadPersonality(server, uuid);
+            if (personality != null) {
+                newState.setPersonality(personality);
+            }
+            // Reload the conversation history into the new state.
+            for (final CompanionMemory.Entry entry : CompanionMemory.loadSession(server, uuid)) {
+                final CompanionState.Message msg = new CompanionState.Message(entry.role, entry.content);
+                msg.toolCallId = entry.toolCallId.isEmpty() ? null : entry.toolCallId;
+                msg.toolName = entry.toolName.isEmpty() ? null : entry.toolName;
+                msg.toolCalls = entry.toolCalls;
+                newState.append(msg);
+            }
+            STATES.put(uuid, newState);
+            LOGGER.info("Companion {} respawned at {} with memories intact", uuid, safePos.toShortString());
         }
     }
 

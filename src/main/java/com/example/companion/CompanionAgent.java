@@ -197,6 +197,11 @@ public final class CompanionAgent {
                     (net.minecraft.server.level.ServerLevel) companion.level(), companion, type,
                     CompanionManager.getDesignatedAreas(server), server));
             }
+            case "designate_bed" -> {
+                // Set the companion's respawn point to a nearby bed. Conversation-driven: the
+                // player says "do you see the beds? you take that one" and the LLM calls this.
+                yield onServerThread(() -> designateBed());
+            }
             case "peek" -> {
                 // Text "peek": a textual description of the immediate surroundings (positions,
                 // health, nearby entities). Gives the LLM concrete spatial facts without an image.
@@ -246,6 +251,35 @@ public final class CompanionAgent {
             LOGGER.warn("Sight capture failed", e);
             return null;
         }
+    }
+
+    /**
+     * Finds a nearby bed and sets it as the companion's respawn point (stored in persistent memory,
+     * so it survives death and restarts). Returns a result string for the LLM.
+     */
+    private String designateBed() {
+        if (!(companion.level() instanceof net.minecraft.server.level.ServerLevel level)) {
+            return "Error: can't designate a bed right now.";
+        }
+        // Scan for a nearby bed.
+        final net.minecraft.core.BlockPos origin = companion.blockPosition();
+        net.minecraft.core.BlockPos bedPos = null;
+        for (int dx = -8; dx <= 8 && bedPos == null; dx++) {
+            for (int dy = -4; dy <= 4 && bedPos == null; dy++) {
+                for (int dz = -8; dz <= 8 && bedPos == null; dz++) {
+                    final net.minecraft.core.BlockPos pos = origin.offset(dx, dy, dz);
+                    if (level.getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.BedBlock) {
+                        bedPos = pos;
+                    }
+                }
+            }
+        }
+        if (bedPos == null) {
+            return "I don't see a bed nearby. Stand near the bed you want me to use and try again.";
+        }
+        CompanionMemory.saveSpawnPoint(server, companion.getUUID(), bedPos.getX(), bedPos.getY(), bedPos.getZ());
+        return "Set my respawn point to the bed at " + bedPos.toShortString()
+            + ". If I die, I'll respawn there with my memories intact.";
     }
 
     /** Builds a short textual description of the companion's immediate surroundings. */
@@ -352,6 +386,7 @@ public final class CompanionAgent {
               "required": ["type"]
             }
             """));
+        tools.add(toolSpec("designate_bed", "Set your respawn point to a nearby bed. Use when the player says 'do you see the beds? you take that one' or 'this is your bed'.", "{}"));
         tools.add(toolSpec("peek", "Get a textual sense of your immediate surroundings (positions, health, nearby entities).", "{}"));
         tools.add(toolSpec("sight", "Take an actual screenshot of what you see and provide it as an image. Requires a vision-capable model.", "{}"));
         return tools;
