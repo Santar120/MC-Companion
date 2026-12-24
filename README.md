@@ -84,6 +84,7 @@ or swings a pickaxe — the code does that.
 **Quality of life:**
 - In-game **config screen** (Mods → Companion → Config) — LLM settings + auto-spawn, no file editing
 - **Auto-spawn** — the companion spawns automatically on world load (configurable name/personality)
+- **Custom skin** — drop a `skin.png` into `config/companion/` and the companion uses it
 - `/companion spawn` / `/companion personality` commands (for debugging/creative)
 
 ---
@@ -105,6 +106,14 @@ or swings a pickaxe — the code does that.
 3. Go to **Mods → Companion → Config** and set your LLM server (base URL, API key, model).
 4. (Optional) Enable **auto-spawn** on the Spawn page, or use `/companion spawn <name>`.
 5. Talk to your companion!
+
+---
+
+## Custom skin
+
+Drop a Minecraft skin PNG into `config/companion/skin.png` (standard 64x64 format). The companion
+will use that skin when it spawns. If no `skin.png` is present, it uses the default player skin.
+Replace the file and respawn the companion to change it.
 
 ---
 

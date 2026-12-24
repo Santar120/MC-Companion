@@ -603,6 +603,13 @@ public final class CompanionManager {
         mannequin.setCustomNameVisible(true);
         mannequin.absSnapTo(position.x, position.y, position.z, yaw, 0.0F);
 
+        // Apply a custom skin if one is present (config/companion/skin.png); else default skin.
+        final net.minecraft.world.item.component.ResolvableProfile skinProfile =
+            SkinLoader.loadSkinProfile(mannequin.getUUID(), name);
+        if (skinProfile != null) {
+            mannequin.setComponent(net.minecraft.core.component.DataComponents.PROFILE, skinProfile);
+        }
+
         // Link the brain to the face.
         brain.setLinkedMannequinUuid(mannequin.getUUID());
 
