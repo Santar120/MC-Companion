@@ -129,22 +129,64 @@ public final class OrganizingJob {
             }
         }
 
-        if (sourceChest == null || labeledChests.isEmpty()) {
-            phase = Phase.DONE; // Nothing to sort.
+        if (labeledChests.isEmpty()) {
+            phase = Phase.DONE; // No labeled chests to sort into.
             return;
         }
 
-        // Move one matching item from the source chest into a labeled chest.
+        // Sort from the companion's own inventory first, then the source chest. One item per pass.
+        if (sortFromInventory(face, labeledChests)) {
+            return;
+        }
+        if (sourceChest != null && sortFromChest(level, sourceChest, labeledChests)) {
+            return;
+        }
+
+        // Nothing left to sort.
+        phase = Phase.DONE;
+    }
+
+    /**
+     * Sorts one matching item from the companion's inventory into a labeled chest. Returns true if
+     * an item was moved.
+     */
+    private boolean sortFromInventory(final Mannequin face, final List<LabeledChest> labeledChests) {
+        for (int slot = 0; slot < com.example.companion.CompanionInventory.SIZE; slot++) {
+            final ItemStack item = com.example.companion.CompanionInventory.getItem(face, slot);
+            if (item.isEmpty()) {
+                continue;
+            }
+            for (final LabeledChest labeled : labeledChests) {
+                if (ChestSorter.belongs(labeled.label, item.getItem())) {
+                    final ItemStack toMove = item.copy();
+                    toMove.setCount(1);
+                    item.shrink(1);
+                    com.example.companion.CompanionInventory.setItem(face, slot,
+                        item.isEmpty() ? ItemStack.EMPTY : item);
+                    if (addItem(labeled.chest, toMove)) {
+                        sorted++;
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Sorts one matching item from the source chest into a labeled chest. Returns true if an item
+     * was moved.
+     */
+    private boolean sortFromChest(final ServerLevel level, final ChestBlockEntity sourceChest,
+                                  final List<LabeledChest> labeledChests) {
         final int size = sourceChest.getContainerSize();
         for (int slot = 0; slot < size; slot++) {
             final ItemStack item = sourceChest.getItem(slot);
             if (item.isEmpty()) {
                 continue;
             }
-            final String itemName = item.getDisplayName().getString().toLowerCase();
             for (final LabeledChest labeled : labeledChests) {
-                if (itemName.contains(labeled.label.toLowerCase())) {
-                    // Move one item into the labeled chest.
+                if (ChestSorter.belongs(labeled.label, item.getItem())) {
                     final ItemStack toMove = item.copy();
                     toMove.setCount(1);
                     item.shrink(1);
@@ -152,13 +194,12 @@ public final class OrganizingJob {
                     sourceChest.setChanged();
                     if (addItem(labeled.chest, toMove)) {
                         sorted++;
-                        return; // One item per pass.
+                        return true;
                     }
                 }
             }
         }
-        // No matching moves possible — done.
-        phase = Phase.DONE;
+        return false;
     }
 
     /** Reads the first-line label from a sign next to the given chest, or null. */
