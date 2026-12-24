@@ -1,12 +1,12 @@
 package com.example.companion;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.permissions.PermissionProviderCheck;
 import net.minecraft.server.permissions.PermissionCheck;
@@ -46,18 +46,18 @@ public final class CompanionCommand {
         return Commands.literal("companion")
             .then(Commands.literal("spawn")
                 .requires(CHEAT_CHECK)
-                .then(Commands.argument("name", StringArgumentType.word())
+                .then(Commands.argument("name", StringArgument.word())
                     .executes(CompanionCommand::spawn)))
             .then(Commands.literal("personality")
                 .requires(CHEAT_CHECK)
-                .then(Commands.argument("text", StringArgumentType.greedyString())
+                .then(Commands.argument("text", StringArgument.greedyString())
                     .executes(CompanionCommand::setPersonality)));
     }
 
     /** Spawns a companion in front of the executing player. */
     private static int spawn(final CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         final CommandSourceStack source = ctx.getSource();
-        final String name = StringArgumentType.getString(ctx, "name");
+        final String name = StringArgument.getString(ctx, "name");
 
         // Position in front of the executor (or at the command source position for consoles).
         final Vec3 position;
@@ -87,7 +87,7 @@ public final class CompanionCommand {
     /** Sets the personality of the nearest companion to the executor. */
     private static int setPersonality(final CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         final CommandSourceStack source = ctx.getSource();
-        final String text = StringArgumentType.getString(ctx, "text");
+        final String text = StringArgument.getString(ctx, "text");
 
         // Find the nearest companion to the executor.
         final Entity executor = source.getEntity();
