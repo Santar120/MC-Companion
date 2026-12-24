@@ -57,3 +57,12 @@ tasks.named('processResources') {
         expand('mod_version': modVersion)
     }
 }
+
+// Register the mixin config via the jar manifest. Forge/Mixin discovers mixin configs from the
+// jar's MANIFEST.MF "MixinConfigs" attribute (NOT from mods.toml), so the mixin config must be
+// listed here for it to load.
+tasks.named('jar') {
+    manifest {
+        attributes('MixinConfigs': 'companion.mixins.json')
+    }
+}
