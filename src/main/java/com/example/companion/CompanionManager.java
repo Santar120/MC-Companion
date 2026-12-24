@@ -158,6 +158,14 @@ public final class CompanionManager {
             // of LLM turns. Jobs are pure code — no LLM involved.
             tickActiveJob(server, companion, state);
 
+            // Skip autonomous LLM turns when idle — an idle companion has nothing to do, so it
+            // shouldn't burn LLM calls or pollute its conversation with check-in prompts every cycle.
+            // (Autonomous turns matter for working jobs: the companion can report status, switch
+            // jobs, or react to its environment.)
+            if (state.getCurrentJob() == null || state.getCurrentJob() == com.example.companion.job.Job.IDLE) {
+                continue;
+            }
+
             if (state.agentBusy) {
                 continue;
             }
