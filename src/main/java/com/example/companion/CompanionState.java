@@ -62,6 +62,8 @@ public final class CompanionState {
     public volatile boolean agentBusy = false;
     /** Ticks since the last autonomous turn (for pacing). */
     public int ticksSinceLastTurn = 0;
+    /** True while this companion's chunks are force-loaded (so it can work while the player is away). */
+    public boolean chunksLoaded = false;
 
     /** The currently active job. */
     private Job currentJob = Job.IDLE;

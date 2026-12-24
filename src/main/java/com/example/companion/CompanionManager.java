@@ -302,6 +302,13 @@ public final class CompanionManager {
             return;
         }
 
+        // If the companion's chunks are loaded but its working job has finished, release them (so an
+        // idle companion doesn't force-load chunks forever).
+        if (state.chunksLoaded && isWorkingJobDone(state)) {
+            ChunkLoader.unload(companion);
+            state.chunksLoaded = false;
+        }
+
         final com.example.companion.job.FishingJob fishing = state.getFishingJob();
         if (fishing != null && !fishing.isDone()) {
             final net.minecraft.world.entity.Mob brain = findLinkedBrain(level, companion.getUUID());
@@ -372,6 +379,35 @@ public final class CompanionManager {
                 organizing.tick(level, companion, brain);
             }
         }
+    }
+
+    /**
+     * Whether the companion's current working job has finished (so its chunks can be released).
+     * Returns false if there's no working job instance (nothing to wait on) or it's still running.
+     */
+    private static boolean isWorkingJobDone(final CompanionState state) {
+        final com.example.companion.job.FishingJob fishing = state.getFishingJob();
+        if (fishing != null) {
+            return fishing.isDone();
+        }
+        final com.example.companion.job.FarmingJob farming = state.getFarmingJob();
+        if (farming != null) {
+            return farming.isDone();
+        }
+        final com.example.companion.job.SmeltingJob smelting = state.getSmeltingJob();
+        if (smelting != null) {
+            return smelting.isDone();
+        }
+        final com.example.companion.job.AnimalFarmingJob animal = state.getAnimalJob();
+        if (animal != null) {
+            return animal.isDone();
+        }
+        final com.example.companion.job.OrganizingJob organizing = state.getOrganizingJob();
+        if (organizing != null) {
+            return organizing.isDone();
+        }
+        // Trading has no "done" (it stays at the village); treat as not-done.
+        return false;
     }
 
     /** Finds the CompanionMob brain linked to the given companion UUID, or null. */
