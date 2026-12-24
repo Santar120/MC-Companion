@@ -21,8 +21,8 @@ public enum Job {
     SMELT("smelt", "Smelt at the furnace area"),
     /** Tend animals at the designated pen: breed and collect products. */
     ANIMAL("animal", "Tend the animals"),
-    /** Go to the designated village and be present for trading. */
-    TRADE("trade", "Trade at the village"),
+    /** Go to the designated village and be present (the player trades manually). */
+    VILLAGE("village", "Go to the village"),
     /** Sort items in a sign-labeled chest room. */
     ORGANIZE("organize", "Organize the chest room"),
     /** Craft missing/broken tools from inventory materials (self-sufficiency). */

@@ -49,7 +49,7 @@ public final class JobOrchestrator {
         state.setFarmingJob(null);
         state.setSmeltingJob(null);
         state.setAnimalJob(null);
-        state.setTradingJob(null);
+        state.setVillageJob(null);
         state.setOrganizingJob(null);
         state.setCraftingJob(null);
         state.setQuarryingJob(null);
@@ -67,7 +67,7 @@ public final class JobOrchestrator {
         }
 
         if (job == Job.FARM || job == Job.SMELT || job == Job.ANIMAL
-                || job == Job.TRADE || job == Job.ORGANIZE || job == Job.QUARRY) {
+                || job == Job.VILLAGE || job == Job.ORGANIZE || job == Job.QUARRY) {
             if (companion.level() instanceof net.minecraft.server.level.ServerLevel level
                     && companion.level().getServer() != null) {
                 final var areas = com.example.companion.CompanionManager.getDesignatedAreas(
@@ -89,10 +89,10 @@ public final class JobOrchestrator {
                         state.setAnimalJob(animal);
                         areaNote = " " + animal.start(level, companion, areas, server);
                     }
-                    case TRADE -> {
-                        final TradingJob trading = new TradingJob();
-                        state.setTradingJob(trading);
-                        areaNote = " " + trading.start(level, companion, areas, server);
+                    case VILLAGE -> {
+                        final VillageJob village = new VillageJob();
+                        state.setVillageJob(village);
+                        areaNote = " " + village.start(level, companion, areas, server);
                     }
                     case ORGANIZE -> {
                         final OrganizingJob organizing = new OrganizingJob();
@@ -140,9 +140,9 @@ public final class JobOrchestrator {
         if (job == Job.ANIMAL && animal != null) {
             return "Current job: 'animal' (" + job.description() + "). Status: " + animal.status() + ".";
         }
-        final TradingJob trading = state.getTradingJob();
-        if (job == Job.TRADE && trading != null) {
-            return "Current job: 'trade' (" + job.description() + "). Status: " + trading.status() + ".";
+        final VillageJob village = state.getVillageJob();
+        if (job == Job.VILLAGE && village != null) {
+            return "Current job: 'trade' (" + job.description() + "). Status: " + village.status() + ".";
         }
         final OrganizingJob organizing = state.getOrganizingJob();
         if (job == Job.ORGANIZE && organizing != null) {
@@ -166,7 +166,7 @@ public final class JobOrchestrator {
      */
     private static void updateChunkLoading(final CompanionState state, final Mannequin companion, final Job job) {
         final boolean isWorkingJob = job == Job.FISH || job == Job.FARM || job == Job.SMELT
-            || job == Job.ANIMAL || job == Job.TRADE || job == Job.ORGANIZE || job == Job.QUARRY;
+            || job == Job.ANIMAL || job == Job.VILLAGE || job == Job.ORGANIZE || job == Job.QUARRY;
         if (isWorkingJob && !state.chunksLoaded) {
             com.example.companion.ChunkLoader.load(companion);
             state.chunksLoaded = true;
@@ -187,7 +187,7 @@ public final class JobOrchestrator {
             // water nearby the job simply reports that and stops.
             case FISH -> true;
             // Area-based jobs require a designated area; the jobs report if it's missing.
-            case FARM, SMELT, ANIMAL, TRADE, ORGANIZE, QUARRY -> true;
+            case FARM, SMELT, ANIMAL, VILLAGE, ORGANIZE, QUARRY -> true;
             // Crafting works from the inventory anywhere — always settable.
             case CRAFT -> true;
             default -> false;

@@ -367,11 +367,11 @@ public final class CompanionManager {
             return;
         }
 
-        final com.example.companion.job.TradingJob trading = state.getTradingJob();
-        if (trading != null && !trading.isDone()) {
+        final com.example.companion.job.VillageJob village = state.getVillageJob();
+        if (village != null && !village.isDone()) {
             final net.minecraft.world.entity.Mob brain = findLinkedBrain(level, companion.getUUID());
             if (brain != null) {
-                trading.tick(level, companion, brain);
+                village.tick(level, companion, brain);
             }
             return;
         }
@@ -432,7 +432,7 @@ public final class CompanionManager {
         if (quarrying != null) {
             return quarrying.isDone();
         }
-        // Trading has no "done" (it stays at the village); treat as not-done.
+        // Village has no "done" (it stays at the village); treat as not-done.
         return false;
     }
 

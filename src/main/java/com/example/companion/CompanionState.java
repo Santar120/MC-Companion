@@ -82,8 +82,8 @@ public final class CompanionState {
     private com.example.companion.job.SmeltingJob smeltingJob;
     /** The active animal-farming job instance (null when not tending animals). */
     private com.example.companion.job.AnimalFarmingJob animalJob;
-    /** The active trading job instance (null when not trading). */
-    private com.example.companion.job.TradingJob tradingJob;
+    /** The active village job instance (null when not going to the village). */
+    private com.example.companion.job.VillageJob villageJob;
     /** The active organizing job instance (null when not organizing). */
     private com.example.companion.job.OrganizingJob organizingJob;
     /** The active crafting job instance (null when not crafting). */
@@ -175,14 +175,14 @@ public final class CompanionState {
         this.animalJob = job;
     }
 
-    /** Returns the active trading job, or null if not trading. */
-    public com.example.companion.job.TradingJob getTradingJob() {
-        return tradingJob;
+    /** Returns the active village job, or null if not going to the village. */
+    public com.example.companion.job.VillageJob getVillageJob() {
+        return villageJob;
     }
 
-    /** Sets (or clears, with null) the active trading job. */
-    public void setTradingJob(final com.example.companion.job.TradingJob job) {
-        this.tradingJob = job;
+    /** Sets (or clears, with null) the active village job. */
+    public void setVillageJob(final com.example.companion.job.VillageJob job) {
+        this.villageJob = job;
     }
 
     /** Returns the active organizing job, or null if not organizing. */

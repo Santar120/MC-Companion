@@ -9,7 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The trading job: runs at a designated villager/village area. Once set ({@code set_job("trade")}),
+ * The village job: runs at a designated villager/village area. Once set ({@code set_job("trade")}),
  * it pathfinds the companion to the villager area and stays near the villagers, so the player can
  * trade with them. It also tags the village when it arrives.
  *
@@ -18,9 +18,9 @@ import org.slf4j.LoggerFactory;
  * actual trade interaction happens through the player's UI. This job handles the "go to the village
  * and be present" part.</p>
  */
-public final class TradingJob {
+public final class VillageJob {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(TradingJob.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(VillageJob.class);
 
     /** How close (blocks) the companion must be to the villager area to start. */
     private static final double WORK_REACH = 6.0;
@@ -48,7 +48,7 @@ public final class TradingJob {
         }
         villagerCenter = area.center();
         phase = Phase.TRAVELING;
-        LOGGER.info("Trading job: village at {}", villagerCenter.toShortString());
+        LOGGER.info("Village job: village at {}", villagerCenter.toShortString());
         return "Heading to the village.";
     }
 
@@ -73,7 +73,7 @@ public final class TradingJob {
         final Vec3 target = Vec3.atCenterOf(villagerCenter);
         if (brain.position().distanceToSqr(target) <= WORK_REACH * WORK_REACH) {
             phase = Phase.AT_VILLAGE;
-            LOGGER.info("Trading job: arrived at the village");
+            LOGGER.info("Village job: arrived at the village");
             return;
         }
         if (brain.getNavigation().isDone() || brain.getNavigation().getPath() == null) {
