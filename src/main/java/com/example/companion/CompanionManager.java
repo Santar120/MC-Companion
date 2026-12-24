@@ -215,22 +215,39 @@ public final class CompanionManager {
 
     /**
      * Ticks the companion's active job (if any) for this server tick. Jobs are pure code processes
-     * (no LLM). Currently only fishing is implemented; more jobs plug in here.
+     * (no LLM). Fishing, follow, and guard are implemented; more jobs plug in here.
      */
     private static void tickActiveJob(final MinecraftServer server, final Mannequin companion,
                                       final CompanionState state) {
-        final com.example.companion.job.FishingJob fishing = state.getFishingJob();
-        if (fishing == null || fishing.isDone()) {
-            return;
-        }
         if (!(companion.level() instanceof ServerLevel level)) {
             return;
         }
-        final net.minecraft.world.entity.Mob brain = findLinkedBrain(level, companion.getUUID());
-        if (brain == null) {
-            return; // Brain not loaded yet; try again next tick.
+
+        final com.example.companion.job.FishingJob fishing = state.getFishingJob();
+        if (fishing != null && !fishing.isDone()) {
+            final net.minecraft.world.entity.Mob brain = findLinkedBrain(level, companion.getUUID());
+            if (brain != null) {
+                fishing.tick(level, companion, brain);
+            }
+            return;
         }
-        fishing.tick(level, companion, brain);
+
+        final com.example.companion.job.FollowJob follow = state.getFollowJob();
+        if (follow != null) {
+            final net.minecraft.world.entity.Mob brain = findLinkedBrain(level, companion.getUUID());
+            if (brain != null) {
+                follow.tick(level, companion, brain);
+            }
+            return;
+        }
+
+        final com.example.companion.job.GuardJob guard = state.getGuardJob();
+        if (guard != null) {
+            final net.minecraft.world.entity.Mob brain = findLinkedBrain(level, companion.getUUID());
+            if (brain != null) {
+                guard.tick(level, companion, brain);
+            }
+        }
     }
 
     /** Finds the CompanionMob brain linked to the given companion UUID, or null. */

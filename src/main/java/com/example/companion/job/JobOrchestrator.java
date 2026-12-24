@@ -34,13 +34,11 @@ public final class JobOrchestrator {
         final Job previous = state.getCurrentJob();
         state.setCurrentJob(job);
 
-        // Start the job's autonomous process. Fishing creates a fresh job instance; other jobs
-        // (follow/idle/guard) need no per-instance state yet.
-        if (job == Job.FISH) {
-            state.setFishingJob(new FishingJob());
-        } else {
-            state.setFishingJob(null);
-        }
+        // Start the job's autonomous process. Each job that does something gets a fresh instance;
+        // idle needs none.
+        state.setFishingJob(job == Job.FISH ? new FishingJob() : null);
+        state.setFollowJob(job == Job.FOLLOW ? new FollowJob() : null);
+        state.setGuardJob(job == Job.GUARD ? new GuardJob() : null);
 
         return "Switched job from '" + previous.id() + "' to '" + job.id() + "' (" + job.description() + ").";
     }
@@ -51,6 +49,14 @@ public final class JobOrchestrator {
         final FishingJob fishing = state.getFishingJob();
         if (job == Job.FISH && fishing != null) {
             return "Current job: 'fish' (" + job.description() + "). Status: " + fishing.status() + ".";
+        }
+        final FollowJob follow = state.getFollowJob();
+        if (job == Job.FOLLOW && follow != null) {
+            return "Current job: 'follow' (" + job.description() + "). Status: " + follow.status() + ".";
+        }
+        final GuardJob guard = state.getGuardJob();
+        if (job == Job.GUARD && guard != null) {
+            return "Current job: 'guard' (" + job.description() + "). Status: " + guard.status() + ".";
         }
         return "Current job: '" + job.id() + "' (" + job.description() + ").";
     }
