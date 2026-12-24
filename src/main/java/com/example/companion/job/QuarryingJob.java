@@ -105,7 +105,7 @@ public final class QuarryingJob {
         for (int dx = -PIT_SIZE / 2; dx <= PIT_SIZE / 2; dx++) {
             for (int dz = -PIT_SIZE / 2; dz <= PIT_SIZE / 2; dz++) {
                 final BlockPos below = feet.offset(dx, -1, dz);
-                if (isMineable(level, below)) { level.destroyBlock(below, true, face, 0); broke = true; }
+                if (isMineable(level, below)) { MineHelper.mine(level, face, below); broke = true; }
             }
         }
         if (broke) { pitDepth++; face.setDeltaMovement(face.getDeltaMovement().x, -0.1, face.getDeltaMovement().z); }
@@ -147,7 +147,7 @@ public final class QuarryingJob {
         boolean broke = false;
         for (int i = 1; i <= STAGE_DEPTH; i++) {
             final BlockPos pos = edge.offset(wallOffsetX(wall) * i, 0, wallOffsetZ(wall) * i);
-            if (isMineable(level, pos)) { level.destroyBlock(pos, true, face, 0); broke = true; }
+            if (isMineable(level, pos)) { MineHelper.mine(level, face, pos); broke = true; }
         }
         return broke;
     }
@@ -155,7 +155,7 @@ public final class QuarryingJob {
     private boolean mineWallBlock(final ServerLevel level, final Mannequin face, final int wall) {
         final BlockPos edge = wallEdge(quarryTop, wall);
         final BlockPos pos = edge.offset(wallOffsetX(wall) * (tunnelLength + 1), 0, wallOffsetZ(wall) * (tunnelLength + 1));
-        if (isMineable(level, pos)) { level.destroyBlock(pos, true, face, 0); return true; }
+        if (isMineable(level, pos)) { MineHelper.mine(level, face, pos); return true; }
         return false;
     }
 
