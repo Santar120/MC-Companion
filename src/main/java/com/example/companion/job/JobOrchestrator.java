@@ -51,6 +51,20 @@ public final class JobOrchestrator {
         state.setAnimalJob(null);
         state.setTradingJob(null);
         state.setOrganizingJob(null);
+        state.setCraftingJob(null);
+
+        // Crafting works from the inventory anywhere (no designated area needed).
+        if (job == Job.CRAFT) {
+            final CraftingJob crafting = new CraftingJob();
+            state.setCraftingJob(crafting);
+            if (companion.level() instanceof net.minecraft.server.level.ServerLevel level
+                    && companion.level().getServer() != null) {
+                areaNote = " " + crafting.start(level, companion,
+                    com.example.companion.CompanionManager.getDesignatedAreas(companion.level().getServer()),
+                    companion.level().getServer());
+            }
+        }
+
         if (job == Job.FARM || job == Job.SMELT || job == Job.ANIMAL
                 || job == Job.TRADE || job == Job.ORGANIZE) {
             if (companion.level() instanceof net.minecraft.server.level.ServerLevel level
@@ -128,6 +142,10 @@ public final class JobOrchestrator {
         if (job == Job.ORGANIZE && organizing != null) {
             return "Current job: 'organize' (" + job.description() + "). Status: " + organizing.status() + ".";
         }
+        final CraftingJob crafting = state.getCraftingJob();
+        if (job == Job.CRAFT && crafting != null) {
+            return "Current job: 'craft' (" + job.description() + "). Status: " + crafting.status() + ".";
+        }
         return "Current job: '" + job.id() + "' (" + job.description() + ").";
     }
 
@@ -160,6 +178,8 @@ public final class JobOrchestrator {
             case FISH -> true;
             // Area-based jobs require a designated area; the jobs report if it's missing.
             case FARM, SMELT, ANIMAL, TRADE, ORGANIZE -> true;
+            // Crafting works from the inventory anywhere — always settable.
+            case CRAFT -> true;
             default -> false;
         };
     }

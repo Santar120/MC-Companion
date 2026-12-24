@@ -378,6 +378,15 @@ public final class CompanionManager {
             if (brain != null) {
                 organizing.tick(level, companion, brain);
             }
+            return;
+        }
+
+        final com.example.companion.job.CraftingJob crafting = state.getCraftingJob();
+        if (crafting != null && !crafting.isDone()) {
+            final net.minecraft.world.entity.Mob brain = findLinkedBrain(level, companion.getUUID());
+            if (brain != null) {
+                crafting.tick(level, companion, brain);
+            }
         }
     }
 

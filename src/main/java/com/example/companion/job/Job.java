@@ -25,6 +25,8 @@ public enum Job {
     TRADE("trade", "Trade at the village"),
     /** Sort items in a sign-labeled chest room. */
     ORGANIZE("organize", "Organize the chest room"),
+    /** Craft missing/broken tools from inventory materials (self-sufficiency). */
+    CRAFT("craft", "Craft tools from materials"),
     /** Idle — no active job. */
     IDLE("idle", "Do nothing");
 
