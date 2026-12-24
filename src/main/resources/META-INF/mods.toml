@@ -10,6 +10,8 @@ version="${mod_version}"
 displayName="Companion"
 authors="You"
 description='''A conversational AI companion NPC with pre-defined, reliable jobs.'''
+# Mixin config (allows the companion's loopback skin server URL in MC's skin system).
+mixins="companion.mixins.json"
 
 [[dependencies.companion]]
     modId="forge"

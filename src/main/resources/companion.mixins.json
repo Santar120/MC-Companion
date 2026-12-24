@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "com.example.companion.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "SkinDomainMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
