@@ -41,6 +41,11 @@ public final class CompanionManager {
     /** The designated areas for the current world (home, farm, furnace, villager, fishing). */
     private static com.example.companion.job.DesignatedArea designatedAreas;
 
+    /** Counter for the periodic companion-restore scan (avoids scanning every tick). */
+    private static int restoreScanCounter = 0;
+    /** How often (ticks) to scan for companions to restore from memory. */
+    private static final int RESTORE_SCAN_INTERVAL = 100;
+
     /**
      * The registered entity type for the CompanionMob "brain" entity. Registered via
      * DeferredRegister so it happens at the RegisterEvent (when the entity_type registry is still
@@ -116,16 +121,21 @@ public final class CompanionManager {
      * {@code turnPacingTicks}), kick off an autonomous LLM turn off the main thread.
      */
     private static void onServerTick(final TickEvent.ServerTickEvent.Pre event) {
-        if (STATES.isEmpty()) {
-            return;
-        }
         final MinecraftServer server = event.server();
         if (server == null) {
             return;
         }
-        // Only run autonomy on the server thread (the tick event already runs there, but guard
-        // against any off-thread dispatch).
+        // Only run on the server thread (the tick event already runs there, but guard against any
+        // off-thread dispatch).
         if (!server.isSameThread()) {
+            return;
+        }
+
+        // Restore companions whose memory exists but whose runtime state was lost (e.g. after a
+        // world reload, when the in-memory state map is empty but the entities loaded back).
+        restoreCompanionsFromMemory(server);
+
+        if (STATES.isEmpty()) {
             return;
         }
 
@@ -226,6 +236,60 @@ public final class CompanionManager {
             }
         }
         return null;
+    }
+
+    /**
+     * Restores companions whose persistent memory exists but whose runtime state was lost (e.g.
+     * after a world reload). Scans loaded Mannequins for ones with a companion memory directory
+     * that aren't yet tracked, and rebuilds their state (conversation history + personality) from
+     * disk. This is what makes the companion's memory survive restarts.
+     */
+    private static void restoreCompanionsFromMemory(final MinecraftServer server) {
+        // Only scan periodically (every 100 ticks) to avoid scanning all entities every tick.
+        restoreScanCounter++;
+        if (restoreScanCounter < RESTORE_SCAN_INTERVAL) {
+            return;
+        }
+        restoreScanCounter = 0;
+
+        for (final ServerLevel level : server.getAllLevels()) {
+            for (final net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+                if (!(entity instanceof Mannequin mannequin)) {
+                    continue;
+                }
+                final UUID uuid = mannequin.getUUID();
+                if (STATES.containsKey(uuid)) {
+                    continue; // Already tracked.
+                }
+                // Does this Mannequin have companion memory? Check for a memory directory.
+                if (!hasCompanionMemory(server, uuid)) {
+                    continue;
+                }
+                // Restore its state from disk.
+                final CompanionState state = new CompanionState(uuid);
+                final String personality = CompanionMemory.loadPersonality(server, uuid);
+                if (personality != null) {
+                    state.setPersonality(personality);
+                }
+                // Load the conversation history into the state.
+                for (final CompanionMemory.Entry entry : CompanionMemory.loadSession(server, uuid)) {
+                    final CompanionState.Message msg = new CompanionState.Message(entry.role, entry.content);
+                    msg.toolCallId = entry.toolCallId.isEmpty() ? null : entry.toolCallId;
+                    msg.toolName = entry.toolName.isEmpty() ? null : entry.toolName;
+                    msg.toolCalls = entry.toolCalls;
+                    state.append(msg);
+                }
+                STATES.put(uuid, state);
+                LOGGER.info("Restored companion {} from memory ({} messages)", uuid, state.getHistory().size());
+            }
+        }
+    }
+
+    /** Whether a companion memory directory exists for the given UUID. */
+    private static boolean hasCompanionMemory(final MinecraftServer server, final UUID uuid) {
+        final java.nio.file.Path dir = server.getWorldPath(
+            new net.minecraft.world.level.storage.LevelResource("companion")).resolve(uuid.toString());
+        return java.nio.file.Files.exists(dir);
     }
 
     /**
@@ -407,6 +471,11 @@ public final class CompanionManager {
         state.setPersonality(personality);
         STATES.put(mannequin.getUUID(), state);
 
+        // Persist the personality so it survives restarts.
+        if (level.getServer() != null) {
+            CompanionMemory.savePersonality(level.getServer(), mannequin.getUUID(), personality);
+        }
+
         // Give it a starter kit (tools, fishing rod, food) so it isn't at ground zero.
         CompanionInventory.giveStarterKit(mannequin);
 
@@ -416,15 +485,19 @@ public final class CompanionManager {
     }
 
     /**
-     * Sets a companion's personality (identity guide for the system prompt). Returns true if the
-     * companion was found and updated.
+     * Sets a companion's personality (identity guide for the system prompt) and persists it.
+     * Returns true if the companion was found and updated.
      */
-    public static boolean setPersonality(final UUID uuid, final String personality) {
+    public static boolean setPersonality(final UUID uuid, final String personality, final MinecraftServer server) {
         final CompanionState state = STATES.get(uuid);
         if (state == null) {
             return false;
         }
         state.setPersonality(personality);
+        // Persist so it survives restarts.
+        if (server != null) {
+            CompanionMemory.savePersonality(server, uuid, personality);
+        }
         return true;
     }
 }

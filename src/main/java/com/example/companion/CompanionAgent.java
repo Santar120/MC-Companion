@@ -57,9 +57,10 @@ public final class CompanionAgent {
      * final text (or null on error). Must be called OFF the main thread.
      */
     public String runTurn(final String userMessage) {
-        // Add the user message to the history.
+        // Add the user message to the history and persist it (crash-safe memory).
         final CompanionState.Message userMsg = new CompanionState.Message("user", userMessage);
         state.append(userMsg);
+        persist("user", userMessage, null, null, null);
 
         final List<JsonObject> messages = buildWire();
         final JsonArray toolSpecs = buildToolSpecs();
@@ -87,6 +88,7 @@ public final class CompanionAgent {
                 final String text = completion.text() != null ? completion.text().trim() : "";
                 if (!text.isEmpty()) {
                     state.append(new CompanionState.Message("assistant", text));
+                    persist("assistant", text, null, null, null);
                 }
                 return text;
             }
@@ -115,6 +117,7 @@ public final class CompanionAgent {
                 "assistant", completion.text() == null ? "" : completion.text());
             assistantToolCall.toolCalls = toolCallsArray;
             state.append(assistantToolCall);
+            persist("assistant", completion.text() == null ? "" : completion.text(), null, null, toolCallsArray);
 
             // Execute the tool batch in order.
             int executed = 0;
@@ -133,6 +136,7 @@ public final class CompanionAgent {
                 toolMsg.toolCallId = call.id();
                 toolMsg.toolName = call.name();
                 state.append(toolMsg);
+                persist("tool", result, call.name(), call.id(), null);
                 executed++;
             }
             steps += executed;
@@ -372,6 +376,20 @@ public final class CompanionAgent {
             return args.has(key) && !args.get(key).isJsonNull() ? args.get(key).getAsString() : null;
         } catch (final Exception e) {
             return null;
+        }
+    }
+
+    /** Persists a conversation message to the companion's crash-safe memory (best-effort). */
+    private void persist(final String role, final String content, final String toolName,
+                         final String toolCallId, final JsonArray toolCalls) {
+        try {
+            final CompanionMemory.Entry entry = new CompanionMemory.Entry(role, content);
+            entry.toolName = toolName;
+            entry.toolCallId = toolCallId;
+            entry.toolCalls = toolCalls;
+            CompanionMemory.appendSession(server, companion.getUUID(), entry);
+        } catch (final Exception e) {
+            LOGGER.debug("Failed to persist companion memory message", e);
         }
     }
 

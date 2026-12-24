@@ -111,7 +111,7 @@ public final class CompanionCommand {
             throw new SimpleCommandExceptionType(Component.literal("No companion nearby.")).create();
         }
 
-        CompanionManager.setPersonality(nearest.getUUID(), text);
+        CompanionManager.setPersonality(nearest.getUUID(), text, source.getServer());
         source.sendSuccess(() -> Component.literal("Set the companion's personality."), true);
         return 1;
     }
