@@ -168,6 +168,20 @@ public final class CompanionManager {
 
             state.ticksSinceLastTurn = 0;
             state.agentBusy = true;
+
+            // Debug aid: when debugTicks is on, announce each autonomous cycle in chat so the player
+            // can see the loop actually running (name, current job, conversation size).
+            if (Boolean.TRUE.equals(CompanionConfig.DEBUG_TICKS.get())) {
+                final String name = companion.getCustomName() != null
+                    ? companion.getCustomName().getString() : "Companion";
+                final String job = state.getCurrentJob() != null ? state.getCurrentJob().id() : "idle";
+                final int messages = state.getHistory().size();
+                server.getPlayerList().broadcastSystemMessage(
+                    net.minecraft.network.chat.Component.literal(
+                        "[Companion cycle] " + name + " — job: " + job + ", conversation: " + messages + " msgs"),
+                    false);
+            }
+
             final MinecraftServer finalServer = server;
             net.minecraft.util.Util.backgroundExecutor().execute(() -> {
                 try {
