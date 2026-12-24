@@ -112,7 +112,51 @@ So the companion has:
   opportunities arise
 - **Always-on passive behaviors** (defense, protection) running continuously in the background
 
-The LLM selects the **primary job**; the resource priorities and passives are more automated. This
+The LLM selects the **primary job**; the resource priorities and passives are more automated.
+
+### The atomized-job philosophy (the core principle)
+
+**The AI doesn't do the work — it sets the job and watches it happen. Everything is atomized.**
+
+The LLM's entire job is tiny:
+1. **Set the job** (via a tool or inferred from conversation)
+2. **Observe** what's happening (passive perception)
+3. **Converse** (personality, responses)
+
+The **actual work** (planting, mining, building, defending) is **fully atomized into reliable,
+deterministic code processes** that run automatically once the job is set. The LLM never places a
+sapling or swings a pickaxe — it just says "I'm farming" and the code does the farming.
+
+### Conversation-driven, NO command line
+
+- The player talks to the companion **conversationally** (even via text-to-speech → text). No
+  `/commands` — too unfriendly.
+- The companion **infers jobs from conversation:** "Hey, we're going to the caves" → it switches
+  to follow. "We need diamonds" → sets diamond as a secondary objective.
+- If there's no specific objective ("just going to the caves"), it's just following — no forced
+  objective.
+- The companion can also use **tools** to change jobs (the AI model calls a tool, not the player
+  typing a command).
+
+### Designation via marked areas (the "red zone circle")
+
+A designated area (e.g. a marked farming perimeter) triggers a job when the companion is in/near
+it. Example — a 5x5 farming perimeter:
+- A **checkerboard pattern** of sapling spots (alternate spots so trees have room to grow)
+- The farming job: **confirm each checkerboard spot has a sapling** — if not, walk up and place one
+- When a sapling **grows into a tree** → walk to it and **harvest the material** (the gather
+  function), passively and automatically
+- The AI does NONE of this — it just set the job ("I'm farming") and the atomized process runs
+
+This is the model for ALL jobs: **a designated area + a deterministic algorithm = a job the code
+runs while the LLM just observes and converses.**
+
+### Why this matters
+
+This is the antidote to the old project's failure mode. The old NPC had to *decide and execute*
+every micro-action (place this block, mine that log) — and fumbled. The new model **removes the
+mechanics from the LLM entirely.** The LLM sets a job; code executes it reliably. The LLM's only
+jobs are conversation, observation, and high-level job selection.
 matches a real companion: following you, watching for the thing you're hunting (iron), grabbing
 useful stuff along the way, and always alert for threats.
 
