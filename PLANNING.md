@@ -287,6 +287,22 @@ The companion is a **companion, not an enemy** — it has **one primary job at a
 - **On death:** the companion respawns at its bed/spawn point, but **all memories and data stay
   intact** — the player can just walk back: "oh man, I died, that was a long journey back."
 
+### Perception — image "peek" only (no continuous world-view)
+- The companion does **NOT** have a full continuous view of the world — everything runs
+  autonomously in code, so it doesn't need to "see" to work.
+- Perception is an **on-demand image peek**: the LLM can take a screenshot of what's around it to
+  get an **idea** of the world ("what do I see?"). Since it's not building or doing fine mechanics,
+  a single image is enough — easiest and perfect for the job.
+- This replaces the old project's structured text perception grid: **perception = image.**
+
+### Minimal LLM surface (DECIDED)
+- **Chat** (conversation, TTS/STT when player is near)
+- **Jobs** (`set_job` / `view_job`)
+- **A bit of observation** (the image peek)
+- That's it. No movement control, no block-level actions, no command line.
+
+### Mod loader (DECIDED): Forge
+
 ### Building — SKIPPED (deliberate compromise)
 - The AI can't build effectively; the **human builds their dream home** (they have the mental
   compute). Clean division of labor: human builds, companion assists with jobs.
@@ -469,12 +485,38 @@ These pieces work and can be reused/adapted for the next mod:
   command line.
 - [x] ~~Death handling?~~ → **DECIDED: beds are spawn points**; on death, respawn at bed with
   memories intact; player walks back.
-- [ ] How does the LLM "see for context" without controlling movement? (Passive perception feed —
-  reuse the old project's pull-based perception?)
-- [ ] What's the minimal LLM surface? (chat + set_job/view_job + observation?)
-- [ ] Mod loader / MC version for the next mod? (Forge again, or Fabric?)
-- [ ] Generic area-detection system vs. per-job detectors? (Scan nearby blocks for patterns:
-  tilled dirt, water, fences, chests, signs, beds — or one detector per job?)
+- [x] ~~How does the LLM "see for context"?~~ → **DECIDED: image "peek" only** — on-demand
+  screenshot for an idea of the world; no continuous world-view (everything runs in code).
+- [x] ~~Minimal LLM surface?~~ → **DECIDED: chat + jobs (set_job/view_job) + observation (image
+  peek).** Nothing else.
+- [x] ~~Mod loader?~~ → **DECIDED: Forge.**
+- [ ] Generic area-detection system vs. per-job detectors? (See "Area detection" below.)
+
+### Area detection — the open question (two approaches)
+
+When the player designates an area ("this is the farming area"), the code has to **figure out what
+the area actually contains** so the job can run. Two ways to build that:
+
+**Option A — Per-job detectors (each job has its own scanner)**
+- Each job hardcodes its own "what makes this area valid" check:
+  - Farming detector: looks for tilled dirt + water + chest nearby
+  - Fishing detector: looks for water + chest/boat nearby
+  - Smelting detector: looks for furnaces nearby
+  - Home detector: looks for enclosed space + beds
+- Simple to build, easy to reason about. But every new job = new detector code, and the scanning
+  logic is duplicated across jobs.
+
+**Option B — Generic scanner + per-job interpretation (one scanner, jobs declare what they need)**
+- ONE scanner runs over the area and produces a structured description of what's nearby:
+  "12 tilled dirt, 1 water, 1 chest, 3 fence, 2 signs"
+- Each job then just **interprets** that description with simple rules (farming needs tilled dirt +
+  water + chest; smelting needs furnaces; etc.)
+- Less duplicated code, easier to add jobs, and the scanner output could ALSO feed the LLM's image
+  peek / observation. But it's a bit more upfront design.
+
+**Recommendation:** Option B (generic scanner) — it matches the project philosophy (one reliable
+system, jobs are thin interpretations of it) and the scanner's output doubles as context for the
+LLM. But Option A is a fine MVP shortcut if we want to ship jobs faster.
 
 ---
 
