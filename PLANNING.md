@@ -1,8 +1,57 @@
-# Next Mod — Planning Notes (Companion NPC Architecture)
+# MC-Companion — Planning Notes (Companion NPC Architecture)
 
-> **Status:** Planning for the NEXT mod. This project (MC-AI-Player-Mod) is archived on GitHub
-> as a learning artifact. These notes capture the vision, the strengths/weaknesses learned, and
-> the proposed architecture for the next iteration.
+> **Status:** Planning for MC-Companion. The predecessor project (**MC-AI-Player-Mod**) is
+> archived on GitHub as a learning artifact and a **source of reusable pieces**.
+>
+> **Predecessor repo:** https://github.com/Santar120/MC-AI-Player-Mod (archived, read-only)
+>
+> These notes capture the vision, the strengths/weaknesses learned, the proposed architecture,
+> and **which pieces of the old project to reuse or reinterpret** (see "Reusable pieces" below).
+
+---
+
+## Reusable pieces from MC-AI-Player-Mod (the archived predecessor)
+
+The old project isn't wasted — much of it is **proven, working code** to reuse or reinterpret.
+When building MC-Companion, pull from these (all in the archived repo):
+
+### Strongly reuse (proven, reliable)
+- **Built-in pathfinding** — `NpcMob` + `AmphibiousPathNavigation` (swims, no drift, handles
+  water/land). Reuse as-is for the movement layer.
+- **The build process** — `BuildShelterTool` (3D-printer layer order, door placement,
+  ground-snap, building-site lock). Reuse the build logic.
+- **The farm process** — `FarmTool` `tend` action (autonomous till/plant/water/harvest/replant).
+  Reuse as the farming job.
+- **Perception system** — `describeNearbyInView` / `describePassiveState` (passive nearby-view
+  with direction + distance labels). Reuse to give the LLM concrete spatial facts.
+- **Combat/defense** — proactive defense (`tickProactiveDefense`), damage-scaled response
+  (`respondToAttacker`), auto-equip armor. Reuse for the "protect" job.
+- **JSONL crash-safe memory** — `NpcMemory` (JSONL storage, legacy-compatible). Reuse.
+
+### Reuse the concept, reinterpret the implementation
+- **A/B/C memory architecture** — the *idea* is sound (reconciler flags events, consolidator
+  compresses, briefing gives context). Reuse the concept; you may simplify/reinterpret for the
+  companion model (the LLM layer is smaller now).
+- **Synchronous movement** — `startSyncWalk` / `tickWalking` (move waits for arrival). Reuse the
+  concept for reliable destination travel.
+- **Self-healing brain** — `ensureBrainAndState` (recover from lost state). Reuse if keeping a
+  similar entity setup.
+
+### Learn from (don't reuse the approach)
+- **Full LLM control of mechanics** — the old project let the LLM control mining/building per-step;
+  it fumbled. DON'T repeat this. Mechanics = code, decisions = LLM.
+- **Dual-entity (Mannequin + NpcMob)** — caused drift/sync issues. Consider a single, well-designed
+  entity for MC-Companion.
+- **LLM spatial reasoning** — the LLM can't build a persistent mental map well. Give it concrete
+  perception facts instead.
+
+### Where to find them in the archived repo
+- Tools/mechanics: `npcmod/src/main/java/com/example/aiplayer/NpcToolRegistry.java`
+- Entity/movement: `NpcMob.java`, `NpcManager.java`
+- Memory: `NpcMemory.java`, `NpcReconciler.java`, `NpcConsolidator.java`, `NpcSession.java`
+- Perception: `NpcAgent.java` (`describeNearbyInView`, `describePassiveState`)
+- Combat: `NpcManager.java` (`tickProactiveDefense`, `respondToAttacker`, `autoEquipArmor`)
+- Building: `NpcToolRegistry.java` (`BuildShelterTool`), `NpcBlueprint.java`
 
 ---
 
