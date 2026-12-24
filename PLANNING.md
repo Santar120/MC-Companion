@@ -189,6 +189,47 @@ by atomized code:
 - The companion can **craft its own tools** (open the chest, grab materials, make an iron pickaxe
   if there's iron). If it can't (no materials), it just **asks the player** — not a big deal.
 
+**6. Quarrying**
+- "Follow me to a spot" → designate a quarry area (5x5 or 10x10).
+- The companion **creates a staircase down** against the wall, mining down **one layer at a time**.
+- When the quarry is done → it follows you again, or does strip-mining.
+
+**7. Strip-mine mirroring (under follow/adventure)**
+- "Follow my lead on the left/right side" → the companion **mirrors your mining** on the opposite
+  side (you mine north, it mirrors south).
+- It **queues your actions** and copies them on its side.
+- **Safety:** if lava is near, it **retreats from the lava** (doesn't walk all the way back to
+  start — just backs off the danger).
+- NOTE: this is the most mechanically involved job — consider it a later/additional job.
+
+**8. Smelting**
+- "This is the smelting destination area" → it detects the furnaces ("I see 16 furnaces in our
+  home") and smelts. Or recognizes a smelting room.
+
+**9. Trading / villager-tagging**
+- "This is the villager area" → tags it as the trading/villager destination.
+- On an adventure: "hey, look, we're in a village" → it **tags the village**.
+- Override: "forget the last village, this is our new one" (closer/better).
+
+**10. Guarding**
+- At the home area, if it detects a hostile (zombie, skeleton — NOT a creeper, since creepers
+  explode), it **kills them** to protect the home.
+
+### Building — SKIPPED (deliberate compromise)
+- The AI can't build effectively; the **human builds their dream home** (they have the mental
+  compute). Clean division of labor: human builds, companion assists with jobs.
+
+### Cross-cutting features
+
+**Proximity-based TTS/STT**
+- **Player nearby** → TTS/STT kicks in (voice conversation).
+- **Player away** → the AI works **autonomously** on its current job (if the job can be done alone
+  and it has materials — e.g. fishing needs a rod; farming collects until the chest is full).
+
+**Chunk loader**
+- The companion has a **chunk loader** so it can work autonomously even when the player is away.
+- Small: **4x4 chunks** (not a crazy 8x8) — keeps it manageable.
+
 ### The chest convention (elegant, consistent)
 
 **A chest next to a designated area = that area's output/storage chest.** No complex config — the
@@ -197,6 +238,25 @@ companion "sees" the chest next to the area and knows its purpose:
 - Fishing chest (next to fishing area) → catchings
 - Junk chest (a subroom at home) → dumped unwanted items
 - The companion keeps its tools/armor (never dumps those)
+
+### Job catalog summary
+
+| Job | Designation | Mechanics (all code) |
+|---|---|---|
+| Farming | Redstone circle, or "this is the farming area" (detects tilled dirt + water + chest) | Plant checkerboard, harvest, replant, deposit to chest |
+| Fishing | "This is the fishing area" (detects water + chest/boat) | Walk to water, cast, reel, deposit to chest |
+| Adventure / Follow | "Follow me" (auto-switches on conversation) | Follow player, defend, gather resources (priority objectives) |
+| Animal farming | "This is the cattle/chicken destination" (fence + gate) | Feed, breed, collect (eggs/wool), tend pen |
+| Crafting | Self-sufficiency | Craft own tools/armor from chest materials; ask player if short |
+| Quarrying | "Follow me to a spot" (5x5/10x10) | Staircase down, mine layer by layer |
+| Strip-mine mirroring | "Follow my lead on the left/right" | Mirror player's mining, retreat from lava |
+| Smelting | "This is the smelting destination area" | Detect furnaces, smelt, deposit |
+| Trading / villager-tag | "This is the villager area" / "we're in a village" | Tag village, trade; "forget the last village" overrides |
+| Guarding | Home area | Kill hostiles (zombies/skeletons, not creepers) |
+| Building | — | **SKIPPED** — human builds |
+
+**Cross-cutting:** proximity-based TTS/STT (voice when player near, autonomous when away),
+chunk loader (4x4 chunks) for autonomous work.
 
 ### Why this matters
 
