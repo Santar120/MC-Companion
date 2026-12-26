@@ -21,6 +21,10 @@ public final class SttClientEvents {
             return;
         }
         registered = true;
-        TickEvent.ClientTickEvent.Post.BUS.addListener(event -> SttController.tick());
+        TickEvent.ClientTickEvent.Post.BUS.addListener(event -> {
+            SttController.tick();
+            // Keep any positional TTS source tracking the companion + listener each tick.
+            com.example.companion.client.tts.OsTts.tickPositional();
+        });
     }
 }

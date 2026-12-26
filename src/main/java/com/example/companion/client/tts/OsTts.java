@@ -38,12 +38,32 @@ public final class OsTts {
      * so it doesn't block the render thread.
      */
     public static void speak(final String text) {
+        speak(text, null);
+    }
+
+    /**
+     * Speaks the text, optionally positionally at the given companion entity (so the volume/panning
+     * react to the player's position relative to the companion). Positional playback requires macOS
+     * (the PCM is generated via {@code say} + {@code afconvert}) and spatial audio being enabled;
+     * otherwise it falls back to plain OS playback.
+     *
+     * @param text         the text to speak
+     * @param companionId  the companion's entity UUID for positional playback, or null for plain playback
+     */
+    public static void speak(final String text, final java.util.UUID companionId) {
         if (text == null || text.isBlank()) {
             return;
         }
         if (!Boolean.TRUE.equals(com.example.companion.CompanionConfig.TTS_ENABLED.get())) {
             return;
         }
+        // Positional (3D) playback: macOS + spatial enabled + we have a companion to position at.
+        final boolean spatial = Boolean.TRUE.equals(com.example.companion.CompanionConfig.TTS_SPATIAL.get());
+        if (spatial && companionId != null && isMac()) {
+            speakPositional(text, companionId);
+            return;
+        }
+        // Plain (non-positional) playback via the OS tool.
         speaking = true;
         final Thread thread = new Thread(() -> {
             try {
@@ -54,6 +74,101 @@ public final class OsTts {
         }, "Companion-TTS");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    /** Whether we're on macOS. */
+    private static boolean isMac() {
+        final String os = System.getProperty("os.name").toLowerCase();
+        return os.contains("mac") || os.contains("darwin");
+    }
+
+    /**
+     * Generates the speech audio on a background thread, then hands it to the render thread (via
+     * {@link #tickPositional}) for positional playback. The generation is async so it doesn't block;
+     * the actual OpenAL playback happens on the render thread where the OpenAL context is current.
+     */
+    private static void speakPositional(final String text, final java.util.UUID companionId) {
+        speaking = true;
+        final Thread thread = new Thread(() -> {
+            try {
+                // Generate the PCM audio file (macOS say + afconvert) on this background thread.
+                final String voice = com.example.companion.CompanionConfig.TTS_VOICE.get();
+                final MacTtsFile.PcmAudio audio = MacTtsFile.generate(text, voice);
+                if (audio == null) {
+                    LOGGER.debug("TTS: positional generation failed — falling back to plain playback");
+                    speakBlocking(text);
+                    return;
+                }
+                // Hand off to the render thread: store the pending audio + target companion; the
+                // tickPositional() handler (running on the render thread) will play it positionally.
+                pendingPcm = audio.pcm();
+                pendingSampleRate = audio.sampleRate();
+                pendingCompanionId = companionId;
+            } catch (final Exception e) {
+                LOGGER.debug("TTS: positional generation failed: {}", e.getMessage());
+                speaking = false;
+            }
+        }, "Companion-TTS-Gen");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    // Pending positional audio handed off from the generation thread to the render thread.
+    private static volatile byte[] pendingPcm = null;
+    private static volatile int pendingSampleRate = 22050;
+    private static volatile java.util.UUID pendingCompanionId = null;
+
+    /** The companion entity currently being tracked for positional TTS (null if none). */
+    private static volatile java.util.UUID activeCompanionId = null;
+
+    /**
+     * Called each client tick (render thread) to: (1) play any pending positional audio that was
+     * generated on the background thread, and (2) keep the playing source tracking the companion and
+     * the listener (player) so the volume/panning stay correct as things move.
+     */
+    public static void tickPositional() {
+        final net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) {
+            return;
+        }
+
+        // 1. If the background thread produced audio, play it positionally now (render thread).
+        final byte[] pcm = pendingPcm;
+        if (pcm != null) {
+            pendingPcm = null; // claim it
+            final java.util.UUID id = pendingCompanionId;
+            try {
+                final net.minecraft.world.entity.Entity companion = id != null ? mc.level.getEntity(id) : null;
+                final double x = companion != null ? companion.getX() : mc.player.getX();
+                final double y = companion != null ? companion.getY() : mc.player.getY();
+                final double z = companion != null ? companion.getZ() : mc.player.getZ();
+                OpenAlPositionalPlayer.playPositional(pcm, pendingSampleRate, x, y, z);
+                activeCompanionId = id;
+            } catch (final Throwable t) {
+                LOGGER.debug("TTS: positional playback failed: {}", t.getMessage());
+            } finally {
+                speaking = false;
+            }
+            return;
+        }
+
+        // 2. Otherwise, if something is playing, keep it tracking the companion + listener.
+        final java.util.UUID id = activeCompanionId;
+        if (id == null) {
+            return;
+        }
+        if (!OpenAlPositionalPlayer.isPlaying()) {
+            activeCompanionId = null; // playback finished — stop tracking
+            return;
+        }
+        final net.minecraft.world.entity.Entity companion = mc.level.getEntity(id);
+        if (companion == null) {
+            activeCompanionId = null;
+            return;
+        }
+        OpenAlPositionalPlayer.updatePosition(
+            companion.getX(), companion.getY(), companion.getZ(),
+            mc.player.getX(), mc.player.getY(), mc.player.getZ());
     }
 
     /** Whether TTS is currently speaking. */

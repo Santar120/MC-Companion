@@ -25,8 +25,10 @@ public final class CompanionClient {
     /** Called on the client main thread when a companion speech packet arrives. */
     public static void onSpeech(final UUID entityId, final String message) {
         CompanionSpeechBubbles.onSpeech(entityId, message);
-        // Also speak it aloud via the OS TTS engine (if enabled).
-        com.example.companion.client.tts.OsTts.speak(message);
+        // Also speak it aloud via the OS TTS engine (if enabled). Pass the companion's entity id so
+        // the TTS can play positionally (volume/panning react to the player's position) when spatial
+        // audio is on.
+        com.example.companion.client.tts.OsTts.speak(message, entityId);
     }
 
     /**
