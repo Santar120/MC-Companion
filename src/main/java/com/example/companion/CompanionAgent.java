@@ -210,9 +210,15 @@ public final class CompanionAgent {
                         // "quieter" farther away). Send within a generous range so the fade is visible;
                         // anyone beyond that gets it in chat instead.
                         final net.minecraft.world.phys.Vec3 companionPos = companion.position();
-                        // Use at least the configured bubbleRange, but no less than the client's fade-out
-                        // distance (~24 blocks) so the distance fade is actually visible.
-                        final int sendRange = Math.max(bubbleRange, 24);
+                        // Use at least the configured bubbleRange, but no less than the client's
+                        // fade-out distance so the distance fade is actually visible.
+                        int fadeFar = 24;
+                        try {
+                            fadeFar = CompanionConfig.SPEECH_BUBBLE_FADE_FAR.get();
+                        } catch (final Exception ignored) {
+                            // Config not loaded — use default.
+                        }
+                        final int sendRange = Math.max(bubbleRange, fadeFar);
                         for (final net.minecraft.server.level.ServerPlayer player : srv.getPlayerList().getPlayers()) {
                             final double distSq = player.position().distanceToSqr(companionPos);
                             if (distSq <= (double) sendRange * sendRange) {

@@ -26,6 +26,8 @@ public final class CompanionConfig {
     public static final ForgeConfigSpec.ConfigValue<Integer> CONTEXT_WINDOW;
     public static final ForgeConfigSpec.ConfigValue<Boolean> SPEECH_BUBBLES;
     public static final ForgeConfigSpec.ConfigValue<Integer> SPEECH_BUBBLE_RANGE;
+    public static final ForgeConfigSpec.ConfigValue<Integer> SPEECH_BUBBLE_FADE_NEAR;
+    public static final ForgeConfigSpec.ConfigValue<Integer> SPEECH_BUBBLE_FADE_FAR;
     public static final ForgeConfigSpec.ConfigValue<Boolean> TTS_ENABLED;
     public static final ForgeConfigSpec.ConfigValue<String> TTS_VOICE;
     public static final ForgeConfigSpec.ConfigValue<Boolean> TTS_SPATIAL;
@@ -87,6 +89,12 @@ public final class CompanionConfig {
         SPEECH_BUBBLE_RANGE = builder
             .comment("How close (in blocks) a player must be to see the companion's speech bubbles. Players farther away get the message in chat instead. Default 16.")
             .defineInRange("speechBubbleRange", 16, 1, 256);
+        SPEECH_BUBBLE_FADE_NEAR = builder
+            .comment("Speech bubble fade: the distance (blocks) within which the bubble is fully opaque. Beyond this it fades out toward SPEECH_BUBBLE_FADE_FAR. Lower = bubble stays solid only when very close. Default 6.")
+            .defineInRange("speechBubbleFadeNear", 6, 1, 128);
+        SPEECH_BUBBLE_FADE_FAR = builder
+            .comment("Speech bubble fade: the distance (blocks) at which the bubble is fully invisible. Between FADE_NEAR and this it fades out linearly. Raise this to keep the bubble visible from farther away (find your sweet spot). Default 24.")
+            .defineInRange("speechBubbleFadeFar", 24, 2, 256);
         TTS_ENABLED = builder
             .comment("When true, the companion's speech is also spoken aloud using your operating system's text-to-speech voice (no download needed). Default false.")
             .define("ttsEnabled", false);

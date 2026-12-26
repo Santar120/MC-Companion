@@ -49,6 +49,8 @@ public final class CompanionConfigScreen extends Screen {
     private EditBox contextWindowBox;
     private Checkbox speechBubblesBox;
     private EditBox bubbleRangeBox;
+    private EditBox bubbleFadeNearBox;
+    private EditBox bubbleFadeFarBox;
     private Checkbox ttsBox;
     private EditBox ttsVoiceBox;
     private Checkbox ttsSpatialBox;
@@ -141,6 +143,11 @@ public final class CompanionConfigScreen extends Screen {
 
         y = this.row("Bubble range (blocks)", labelX, y,
             String.valueOf(CompanionConfig.SPEECH_BUBBLE_RANGE.get()), box -> this.bubbleRangeBox = box, fieldX);
+
+        y = this.row("Bubble fade near (blocks)", labelX, y,
+            String.valueOf(CompanionConfig.SPEECH_BUBBLE_FADE_NEAR.get()), box -> this.bubbleFadeNearBox = box, fieldX);
+        y = this.row("Bubble fade far (blocks)", labelX, y,
+            String.valueOf(CompanionConfig.SPEECH_BUBBLE_FADE_FAR.get()), box -> this.bubbleFadeFarBox = box, fieldX);
 
         this.ttsBox = Checkbox.builder(Component.literal("Speak aloud (OS text-to-speech)"), this.font)
             .pos(labelX, y)
@@ -505,6 +512,8 @@ public final class CompanionConfigScreen extends Screen {
                 CompanionConfig.SPEECH_BUBBLES.set(this.speechBubblesBox.selected());
             }
             setInt(CompanionConfig.SPEECH_BUBBLE_RANGE, this.bubbleRangeBox, 1, 256);
+            setInt(CompanionConfig.SPEECH_BUBBLE_FADE_NEAR, this.bubbleFadeNearBox, 1, 128);
+            setInt(CompanionConfig.SPEECH_BUBBLE_FADE_FAR, this.bubbleFadeFarBox, 2, 256);
             if (this.ttsBox != null) {
                 CompanionConfig.TTS_ENABLED.set(this.ttsBox.selected());
             }

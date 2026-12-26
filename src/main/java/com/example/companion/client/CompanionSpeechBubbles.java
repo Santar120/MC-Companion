@@ -39,24 +39,31 @@ public final class CompanionSpeechBubbles {
     private static final long FADE_MS = 1200;
     /** Maximum characters shown per line before wrapping. */
     private static final int MAX_LINE_WIDTH = 180;
-    /** Distance (blocks) at which the bubble is fully opaque (closer than this = full alpha). */
-    private static final double FADE_NEAR = 6.0;
-    /** Distance (blocks) at which the bubble is fully faded out (farther than this = invisible). */
-    private static final double FADE_FAR = 24.0;
-
     /**
-     * Distance-based fade factor (1.0 = fully visible, 0.0 = invisible). Full opacity within
-     * {@link #FADE_NEAR} blocks, fading linearly to invisible by {@link #FADE_FAR} blocks, so the
-     * bubble is "quieter" as the companion gets farther away.
+     * Distance-based fade factor (1.0 = fully visible, 0.0 = invisible). Full opacity within the
+     * configured fade-near distance, fading linearly to invisible by the configured fade-far
+     * distance, so the bubble is "quieter" as the companion gets farther away. The distances are
+     * configurable (so each player can find their sweet spot); falls back to 6/24 if unavailable.
      */
     private static float distanceFadeFactor(final double distance) {
-        if (distance <= FADE_NEAR) {
+        double near = 6.0;
+        double far = 24.0;
+        try {
+            near = com.example.companion.CompanionConfig.SPEECH_BUBBLE_FADE_NEAR.get();
+            far = com.example.companion.CompanionConfig.SPEECH_BUBBLE_FADE_FAR.get();
+        } catch (final Exception ignored) {
+            // Config not loaded — use defaults.
+        }
+        if (far <= near) {
+            far = near + 1.0; // avoid divide-by-zero / inverted range
+        }
+        if (distance <= near) {
             return 1.0f;
         }
-        if (distance >= FADE_FAR) {
+        if (distance >= far) {
             return 0.0f;
         }
-        return (float) ((FADE_FAR - distance) / (FADE_FAR - FADE_NEAR));
+        return (float) ((far - distance) / (far - near));
     }
 
     /** One floating bubble: an entity, its message, and when it was shown. */
