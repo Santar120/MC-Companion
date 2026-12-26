@@ -538,6 +538,50 @@ one shared *pattern* with per-job signatures.
 These are ideas the community has asked for. They are **not implemented** — recorded here so they
 can be picked up later, and so the design questions are captured before any work starts.
 
+### 3D positional TTS (spatial audio) — investigated, not working yet
+
+**The idea:** the companion's voice plays as a *positional* 3D sound, so volume and left/right
+panning react to where the player is relative to the companion (walk around it and you hear it
+louder/quieter and on the left/right accordingly). Minecraft already does this for all its own
+sounds (via OpenAL), so the infrastructure exists — the hard part is getting *dynamically-generated
+TTS speech* into that positional pipeline.
+
+**What we tried (and why it crashed):** generating the speech to a file (macOS `say -o speech.caf`
+→ `afconvert` → 16-bit PCM WAV works), then loading it into an OpenAL buffer and calling
+`alGenBuffers`/`alBufferData`/`alSourcePlay` directly via LWJGL. This **crashed the game** (native
+segfault, no Java exception — uncatchable). Root cause (confirmed via research): OpenAL's context is
+**thread-local** and Minecraft's audio system (`Library`/`Channel`/`SoundEngine`) **owns** it. Calling
+OpenAL directly either has no current context (→ segfault) or races with Minecraft's audio thread
+(→ crash). The experimental code is kept but gated behind `ttsSpatial` (default **false**); plain OS
+TTS is the stable default.
+
+**The canonical solution (used by Simple Voice Chat, TouhouLittleMaid, and Numen/MineAI — a TTS
+companion mod):** DON'T touch OpenAL directly. Instead:
+1. Generate the TTS audio (we already have the `say` → WAV → PCM pipeline in `MacTtsFile`).
+2. Create a **custom `SoundInstance`** (subclass `AbstractTickableSoundInstance`, or
+   `EntityBoundSoundInstance` to auto-follow the companion) with `attenuation = LINEAR`,
+   `relative = false`, and x/y/z set to the companion's position (updated in `tick()`).
+3. Provide the PCM via a custom **`AudioStream`** (`getFormat()` returns 16-bit mono LE; `read(int)`
+   returns a **direct** ByteBuffer, empty when exhausted).
+4. Register a placeholder sound in `sounds.json` with `"stream": true` (the stream flag makes the
+   `SoundEngine` take the streaming path and call the instance's stream hook). The referenced ogg is
+   never actually read.
+5. Play via `Minecraft.getInstance().getSoundManager().play(instance)` on the client thread — letting
+   Minecraft's `SoundEngine` manage the OpenAL context and positional audio.
+6. Bake gain into the PCM (the engine clamps instance volume to 1.0).
+
+**The Forge-specific catch:** the easy Fabric hook (`SoundInstance.getAudioStream(...)` override, used
+by geckolib/TouhouLittleMaid) is **Fabric-only** (added via mixin/interface injection) and does NOT
+exist in vanilla/Forge 26.4. In Forge, streaming is resolved via `SoundBufferLibrary.getStream(Identifier,
+boolean)`, which loads from the **resource pack system** by Identifier. So to inject custom PCM in
+Forge, you'd need to register a **custom resource** (a custom `ResourcePack`/resource provider) that
+the `SoundBufferLibrary` can resolve by your sound's Identifier. That's the substantial remaining
+piece — it's doable but requires custom resource-pack infrastructure.
+
+**Status:** *Investigated — plain TTS is stable; 3D positional TTS needs the custom-resource-pack
+streaming approach above. Revisit as a focused project.* The `MacTtsFile` PCM-generation pipeline and
+the `OpenAlPositionalPlayer`/`OsTts` scaffolding are already in the codebase as a starting point.
+
 ### Whisper mode (proximity-based speech) — requested
 
 **The idea:** the companion's speech mode adapts to how far the listener is:
