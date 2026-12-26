@@ -29,8 +29,6 @@ public final class SttIndicator {
     private static final int MAX_TEXT_WIDTH = 220;
 
     private static boolean registered = false;
-    /** Throttle for the "rendering pending preview" log (ms). */
-    private static long lastPreviewLogMs = 0L;
 
     private SttIndicator() {}
 
@@ -55,29 +53,43 @@ public final class SttIndicator {
                 return;
             }
 
-            // Show the pending-review preview (message + countdown) when a message is queued.
-            final String pending = SttController.getPendingMessage();
-            if (pending != null && !pending.isBlank()) {
-                // Throttled log so we can confirm the render path is reached during the preview window.
-                if (System.currentTimeMillis() - lastPreviewLogMs > 1000) {
-                    lastPreviewLogMs = System.currentTimeMillis();
-                    LOGGER.info("STT: rendering pending preview: '{}'", pending);
-                }
-                try {
-                    drawPendingPreview(graphics, mc, pending);
-                } catch (final Throwable t) {
-                    LOGGER.error("STT: failed to draw pending preview", t);
-                }
-            }
-
-            // The activity bar only shows while actively capturing mic audio (key held).
-            if (!MicCapture.isCapturing()) {
-                return;
-            }
-
             final int centerX = graphics.guiWidth() / 2;
             // Sit just above where the vanilla XP bar is drawn (bottom of screen, ~3px above hotbar).
             final int barY = graphics.guiHeight() - 22 - ABOVE_XP_OFFSET;
+
+            // The text to show: the live partial while capturing, or the pending message during the
+            // review countdown (so the words stay visible until the message is sent/cancelled).
+            final boolean capturing = MicCapture.isCapturing();
+            final String pending = SttController.getPendingMessage();
+            final boolean pendingActive = pending != null && !pending.isBlank();
+            final String displayText;
+            if (capturing) {
+                displayText = VoskRuntime.getPartialText();
+            } else if (pendingActive) {
+                displayText = pending;
+            } else {
+                displayText = null;
+            }
+
+            // Draw the transcription text (live or pending) above the bar area.
+            if (displayText != null && !displayText.isBlank()) {
+                drawTranscriptionText(graphics, mc, centerX, barY, displayText.trim());
+            }
+
+            // During the review countdown, show a simple timer line (no big box — the words above are
+            // the message). Clears when the message is sent or cancelled.
+            if (pendingActive && !capturing) {
+                final int seconds = SttController.getPendingSecondsRemaining();
+                final String timerLine = "Sending in " + seconds + "s — hold key to redo, tap to cancel";
+                final int timerY = barY + BAR_HEIGHT + 4;
+                graphics.text(mc.font, timerLine, centerX - mc.font.width(timerLine) / 2, timerY, 0xFFAAAAAA);
+            }
+
+            // The red activity bar only shows while actively capturing mic audio (key held).
+            if (!capturing) {
+                return;
+            }
+
             final int barX = centerX - BAR_WIDTH / 2;
 
             // 1. Dark background track (like the empty XP bar).
@@ -95,29 +107,6 @@ public final class SttIndicator {
                 // Slightly darker caps at the very edges.
                 graphics.fill(centerX - halfFill, barY, centerX - halfFill + 1, barY + BAR_HEIGHT, 0xFF8B0000);
                 graphics.fill(centerX + halfFill - 1, barY, centerX + halfFill, barY + BAR_HEIGHT, 0xFF8B0000);
-            }
-
-            // 3. Live partial transcription text above the bar (if anything recognized yet). Wrap
-            //    long text onto multiple lines so it stays on screen (instead of one long line that
-            //    runs off the edge). Show just the clean words (no quotes/ellipsis clutter).
-            final String partial = VoskRuntime.getPartialText();
-            if (partial != null && !partial.isBlank()) {
-                final java.util.List<String> lines = wrapText(mc.font, partial.trim(), MAX_TEXT_WIDTH);
-                final int lineHeight = 10;
-                final int totalHeight = lines.size() * lineHeight;
-                // Anchor the block so its BOTTOM sits just above the bar (grows upward as it wraps).
-                int textY = barY - 6 - totalHeight;
-                // Backdrop sized to the widest line.
-                int maxWidth = 0;
-                for (final String line : lines) {
-                    maxWidth = Math.max(maxWidth, mc.font.width(line));
-                }
-                graphics.fill(centerX - maxWidth / 2 - 3, textY - 2,
-                    centerX + maxWidth / 2 + 3, textY + totalHeight + 2, 0x90000000);
-                for (final String line : lines) {
-                    graphics.text(mc.font, line, centerX - mc.font.width(line) / 2, textY, 0xFFFFE0E0);
-                    textY += lineHeight;
-                }
             }
 
             // 4. If the mic has been silent for a while AND no audio has EVER been detected during
@@ -158,43 +147,28 @@ public final class SttIndicator {
         }
 
         /**
-         * Draws the pending-review preview: the transcribed message with a countdown, plus a hint
-         * that holding the key overwrites it and tapping cancels.
+         * Draws the transcription text (the live partial while speaking, or the pending message
+         * during the review countdown) above the bar area. Wraps long text onto multiple lines and
+         * anchors the block so its BOTTOM sits just above the bar (grows upward as it wraps).
          */
-        private void drawPendingPreview(final GuiGraphicsExtractor graphics, final Minecraft mc,
-                                        final String pending) {
-            final int centerX = graphics.guiWidth() / 2;
-            final int seconds = SttController.getPendingSecondsRemaining();
-
-            // Wrap the message onto multiple lines so long transcriptions stay on screen.
-            final java.util.List<String> messageLines = wrapText(mc.font, pending, MAX_TEXT_WIDTH);
-            final String hintLine = "Sending in " + seconds + "s — hold key to redo, tap to cancel";
-
-            final int lineHeight = 11;
-            final int padding = 6;
-            int messageWidth = 0;
-            for (final String line : messageLines) {
-                messageWidth = Math.max(messageWidth, mc.font.width(line));
+        private void drawTranscriptionText(final GuiGraphicsExtractor graphics, final Minecraft mc,
+                                           final int centerX, final int barY, final String text) {
+            final java.util.List<String> lines = wrapText(mc.font, text, MAX_TEXT_WIDTH);
+            final int lineHeight = 10;
+            final int totalHeight = lines.size() * lineHeight;
+            // Anchor the block so its BOTTOM sits just above the bar (grows upward as it wraps).
+            int textY = barY - 6 - totalHeight;
+            // Backdrop sized to the widest line.
+            int maxWidth = 0;
+            for (final String line : lines) {
+                maxWidth = Math.max(maxWidth, mc.font.width(line));
             }
-            final int boxWidth = Math.max(messageWidth, mc.font.width(hintLine)) + padding * 2;
-            final int boxHeight = (messageLines.size() * lineHeight) + lineHeight + padding * 2;
-            // Position above the XP bar area (same region as the activity bar), a bit higher so it's
-            // clearly visible.
-            final int boxY = graphics.guiHeight() - 22 - ABOVE_XP_OFFSET - boxHeight - 10;
-            final int boxX = centerX - boxWidth / 2;
-
-            // Border (bright), then a near-opaque dark fill so the text pops against any background.
-            graphics.fill(boxX - 2, boxY - 2, boxX + boxWidth + 2, boxY + boxHeight + 2, 0xE055FF55);
-            graphics.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xE0101418);
-
-            // Message lines (bright white), then the hint line (dimmer, with countdown).
-            int textY = boxY + padding;
-            for (final String line : messageLines) {
-                graphics.text(mc.font, line, centerX - mc.font.width(line) / 2, textY, 0xFFFFFF);
+            graphics.fill(centerX - maxWidth / 2 - 3, textY - 2,
+                centerX + maxWidth / 2 + 3, textY + totalHeight + 2, 0x90000000);
+            for (final String line : lines) {
+                graphics.text(mc.font, line, centerX - mc.font.width(line) / 2, textY, 0xFFFFE0E0);
                 textY += lineHeight;
             }
-            graphics.text(mc.font, hintLine, centerX - mc.font.width(hintLine) / 2,
-                textY, 0xFFAAAAAA);
         }
     }
 
