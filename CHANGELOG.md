@@ -26,7 +26,9 @@ All notable changes to this project will be documented in this file.
 - **`inventory` tool** — the companion can now see what it's carrying (items + counts), so it can
   answer "how much wood do you have?" accurately instead of guessing.
 - **`give` tool** — the companion can hand you its items: ask for "your wood" (or a specific item) or
-  "everything," and it drops the item(s) at your feet for you to pick up.
+  "everything," and it drops the item(s) at your feet for you to pick up. Supports an optional
+  **quantity** ("give me 20 oak logs" drops exactly 20); with no number it gives a single stack
+  instead of dumping the whole haul.
 - **TTS queue** — speech messages now play one at a time in order instead of overlapping, so the
   companion's voice is clean even when several messages arrive quickly.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and

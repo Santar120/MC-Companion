@@ -287,12 +287,15 @@ public final class CompanionAgent {
                 yield onServerThread(() -> describeInventory());
             }
             case "give" -> {
-                // Give an item to the player: a specific item (by name) or everything. The item is
-                // spawned at the player's feet (so they pick it up) — the natural "hand it over" feel.
+                // Give an item to the player: a specific item (by name) or everything, optionally a
+                // specific quantity. The item is spawned at the player's feet (so they pick it up) —
+                // the natural "hand it over" feel.
                 final String itemArg = getStringArg(arguments, "item");
                 final boolean everything = "everything".equalsIgnoreCase(
                     itemArg == null ? "" : itemArg) || "all".equalsIgnoreCase(itemArg == null ? "" : itemArg);
-                yield onServerThread(() -> giveToPlayer(itemArg, everything));
+                // Optional quantity: "give me 20 oak_log" -> 20. Null/absent -> a single max stack.
+                final Integer quantity = getIntArg(arguments, "quantity");
+                yield onServerThread(() -> giveToPlayer(itemArg, everything, quantity));
             }
             case "sight" -> {
                 // Image "sight": ask the client to capture a screenshot and send it back, then
@@ -439,13 +442,15 @@ public final class CompanionAgent {
 
     /**
      * Gives an item to the nearest player: either a specific item (matched by name) or everything in
-     * the inventory. The item is spawned at the player's feet as a dropped item entity (so they pick
-     * it up) — the natural "hand it over" feel. Returns a result string for the LLM.
+     * the inventory, optionally a specific quantity. The item is spawned at the player's feet as a
+     * dropped item entity (so they pick it up) — the natural "hand it over" feel. Returns a result
+     * string for the LLM.
      *
      * @param itemArg    the item name to give (e.g. "oak_log"), or null/blank for everything
      * @param everything true to give the entire inventory
+     * @param quantity   how many to give; null = a single max stack (for a specific item)
      */
-    private String giveToPlayer(final String itemArg, final boolean everything) {
+    private String giveToPlayer(final String itemArg, final boolean everything, final Integer quantity) {
         // Find the nearest living player to give the item to.
         net.minecraft.server.level.ServerPlayer target = null;
         double nearestDistSqr = Double.MAX_VALUE;
@@ -492,28 +497,58 @@ public final class CompanionAgent {
                 + "). It's at your feet — pick it up!";
         }
 
-        // Give a specific item: match by name (case-insensitive, partial) and give ALL matching
-        // stacks (so "give me your wood" hands over every log, not just one stack).
+        // Give a specific item: match by name (case-insensitive, partial).
         final String wanted = itemArg == null ? "" : itemArg.trim().toLowerCase();
         if (wanted.isEmpty()) {
             return "Error: specify which item to give (e.g. 'oak_log'), or 'everything'.";
         }
-        for (int slot = 0; slot < CompanionInventory.SIZE; slot++) {
+        // How many to give: an explicit quantity, or a single max stack if none was specified.
+        int want = quantity != null && quantity > 0 ? quantity : Integer.MAX_VALUE;
+        // If no quantity was given, cap at one max stack (so "give me wood" hands over one stack,
+        // not the entire haul — less confusing than dumping everything).
+        boolean cappedToOneStack = quantity == null;
+
+        for (int slot = 0; slot < CompanionInventory.SIZE && given < want; slot++) {
             final net.minecraft.world.item.ItemStack stack = CompanionInventory.getItem(companion, slot);
             if (stack.isEmpty()) {
                 continue;
             }
             final String name = stack.getItem().toString().toLowerCase();
-            if (name.contains(wanted)) {
-                spawnItemAtPlayer(target, stack);
-                given += stack.getCount();
+            if (!name.contains(wanted)) {
+                continue;
+            }
+            // How many to take from this stack (respect the quantity limit and the one-stack cap).
+            int take = stack.getCount();
+            if (cappedToOneStack) {
+                take = Math.min(take, stack.getMaxStackSize());
+            }
+            take = Math.min(take, want - given);
+            if (take <= 0) {
+                continue;
+            }
+            // Spawn the taken portion; keep the remainder in the inventory.
+            final net.minecraft.world.item.ItemStack toGive = stack.copyWithCount(take);
+            spawnItemAtPlayer(target, toGive);
+            given += take;
+            final int remainder = stack.getCount() - take;
+            if (remainder <= 0) {
                 CompanionInventory.setItem(companion, slot, net.minecraft.world.item.ItemStack.EMPTY);
+            } else {
+                stack.shrink(take);
+                CompanionInventory.setItem(companion, slot, stack);
+            }
+            // If capped to one stack, stop after the first stack taken.
+            if (cappedToOneStack) {
+                break;
             }
         }
         if (given == 0) {
             return "I don't have any '" + itemArg + "' to give you.";
         }
-        return "Gave you " + given + " x " + itemArg + ". It's at your feet — pick it up!";
+        final String qtyNote = quantity != null && quantity > 0
+            ? (given < quantity ? " (I only had " + given + ")" : "")
+            : " (one stack — say a number like 'give me 20' for more)";
+        return "Gave you " + given + " x " + itemArg + qtyNote + ". It's at your feet — pick it up!";
     }
 
     /**
@@ -655,12 +690,13 @@ public final class CompanionAgent {
             """));
         tools.add(toolSpec("peek", "Get a textual sense of your immediate surroundings (positions, health, nearby entities).", "{}"));
         tools.add(toolSpec("inventory", "See what you're currently carrying (your inventory: items and counts). Use this to answer questions like 'how much wood do you have?' accurately instead of guessing.", "{}"));
-        tools.add(toolSpec("give", "Give an item to the player (it appears at their feet for them to pick up). Use when the player asks for your items, e.g. 'give me your wood'. Pass item='everything' to hand over your whole inventory, or a specific item name like 'oak_log'.",
+        tools.add(toolSpec("give", "Give an item to the player (it appears at their feet for them to pick up). Use when the player asks for your items, e.g. 'give me your wood'. Pass item='everything' to hand over your whole inventory, or a specific item name like 'oak_log'. Optionally pass quantity for an exact amount (e.g. 'give me 20 oak logs' -> quantity=20); with no quantity you give a single stack.",
             """
             {
               "type": "object",
               "properties": {
-                "item": { "type": "string", "description": "The item to give: 'everything' (your whole inventory) or a specific item name (e.g. 'oak_log', 'diamond')." }
+                "item": { "type": "string", "description": "The item to give: 'everything' (your whole inventory) or a specific item name (e.g. 'oak_log', 'diamond')." },
+                "quantity": { "type": "integer", "description": "Optional: how many to give (e.g. 20). Omit to give a single stack." }
               },
               "required": ["item"]
             }
@@ -686,6 +722,19 @@ public final class CompanionAgent {
         try {
             final JsonObject args = com.google.gson.JsonParser.parseString(argumentsJson).getAsJsonObject();
             return args.has(key) && !args.get(key).isJsonNull() ? args.get(key).getAsString() : null;
+        } catch (final Exception e) {
+            return null;
+        }
+    }
+
+    /** Extracts an integer argument from a tool-call arguments JSON object, or null if absent. */
+    private static Integer getIntArg(final String argumentsJson, final String key) {
+        try {
+            final JsonObject args = com.google.gson.JsonParser.parseString(argumentsJson).getAsJsonObject();
+            if (args.has(key) && !args.get(key).isJsonNull()) {
+                return args.get(key).getAsInt();
+            }
+            return null;
         } catch (final Exception e) {
             return null;
         }
