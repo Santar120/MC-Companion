@@ -123,20 +123,23 @@ public final class OsTts {
         final Thread thread = new Thread(() -> {
             try {
                 // Generate the PCM audio file (macOS say + afconvert) on this background thread.
+                LOGGER.info("TTS: generating positional speech audio...");
                 final String voice = com.example.companion.CompanionConfig.TTS_VOICE.get();
                 final MacTtsFile.PcmAudio audio = MacTtsFile.generate(text, voice);
                 if (audio == null) {
-                    LOGGER.debug("TTS: positional generation failed — falling back to plain playback");
+                    LOGGER.info("TTS: positional generation FAILED — falling back to plain playback");
                     speakBlocking(text);
                     return;
                 }
+                LOGGER.info("TTS: generated {} PCM samples @ {}Hz — handing to render thread",
+                    audio.pcm().length, audio.sampleRate());
                 // Hand off to the render thread: store the pending audio + target companion; the
                 // tickPositional() handler (running on the render thread) will play it positionally.
                 pendingPcm = audio.pcm();
                 pendingSampleRate = audio.sampleRate();
                 pendingCompanionId = companionId;
             } catch (final Exception e) {
-                LOGGER.debug("TTS: positional generation failed: {}", e.getMessage());
+                LOGGER.info("TTS: positional generation threw: {}", e.toString());
                 speaking = false;
                 pendingOnPlaybackStart = null;
             }
@@ -176,10 +179,12 @@ public final class OsTts {
                 final double x = companion != null ? companion.getX() : mc.player.getX();
                 final double y = companion != null ? companion.getY() : mc.player.getY();
                 final double z = companion != null ? companion.getZ() : mc.player.getZ();
+                LOGGER.info("TTS: playing positional audio at ({}, {}, {})",
+                    String.format("%.1f", x), String.format("%.1f", y), String.format("%.1f", z));
                 OpenAlPositionalPlayer.playPositional(pcm, pendingSampleRate, x, y, z);
                 activeCompanionId = id;
             } catch (final Throwable t) {
-                LOGGER.debug("TTS: positional playback failed: {}", t.getMessage());
+                LOGGER.info("TTS: positional playback threw: {}", t.toString());
             } finally {
                 speaking = false;
             }
