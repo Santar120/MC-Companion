@@ -93,8 +93,8 @@ public final class CompanionConfigScreen extends Screen {
         y = this.row("LLM timeout (sec, 15-600)", labelX, y,
             String.valueOf(CompanionConfig.REQUEST_TIMEOUT_SECONDS.get()), box -> this.requestTimeoutBox = box, fieldX);
         y = this.row("Context window (0=auto)", labelX, y, String.valueOf(CompanionConfig.CONTEXT_WINDOW.get()), box -> this.contextWindowBox = box, fieldX);
-        y = this.row("Turn pacing (ticks, lower=busier)", labelX, y,
-            String.valueOf(CompanionConfig.TURN_PACING_TICKS.get()), box -> this.turnPacingBox = box, fieldX);
+        y = this.row("Check-in interval (sec)", labelX, y,
+            String.valueOf(CompanionConfig.TURN_PACING_TICKS.get() / 20), box -> this.turnPacingBox = box, fieldX);
 
         y = this.section("Debug", tableX, y);
         this.speechBubblesBox = Checkbox.builder(Component.literal("Speech bubbles (not chat)"), this.font)
@@ -251,7 +251,17 @@ public final class CompanionConfigScreen extends Screen {
             setInt(CompanionConfig.MAX_TOKENS, this.maxTokensBox, 1, 32768);
             setInt(CompanionConfig.REQUEST_TIMEOUT_SECONDS, this.requestTimeoutBox, 15, 600);
             setInt(CompanionConfig.CONTEXT_WINDOW, this.contextWindowBox, 0, 100000000);
-            setInt(CompanionConfig.TURN_PACING_TICKS, this.turnPacingBox, 10, 400);
+            // The box is in seconds; convert to ticks (x20) and clamp to the config range
+            // (1s = 20 ticks min, 30min = 36000 ticks max).
+            if (this.turnPacingBox != null) {
+                try {
+                    final int seconds = Integer.parseInt(this.turnPacingBox.getValue().trim());
+                    final int ticks = Math.max(20, Math.min(36000, seconds * 20));
+                    CompanionConfig.TURN_PACING_TICKS.set(ticks);
+                } catch (final NumberFormatException ignored) {
+                    // Leave the previous value if the input isn't a valid number.
+                }
+            }
             if (this.speechBubblesBox != null) {
                 CompanionConfig.SPEECH_BUBBLES.set(this.speechBubblesBox.selected());
             }

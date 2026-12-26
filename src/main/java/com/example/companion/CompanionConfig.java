@@ -73,8 +73,8 @@ public final class CompanionConfig {
             .comment("When true, each autonomous companion tick is announced in chat (debug aid). Default false.")
             .define("debugTicks", false);
         TURN_PACING_TICKS = builder
-            .comment("How many game ticks between the companion's autonomous turns (20 ticks = 1 second). Lower = more active, higher = calmer. Default 40.")
-            .defineInRange("turnPacingTicks", 40, 10, 400);
+            .comment("How many game ticks between the companion's autonomous check-in turns (20 ticks = 1 second). This is how often the companion proactively 'thinks' / checks in on its job. Higher = fewer LLM calls (calmer, cheaper); lower = more proactive. Set very high (e.g. 36000 = 30 min) for near-reply-only behavior. Range: 20 (1s) to 36000 (30 min). Default 600 (30 seconds).")
+            .defineInRange("turnPacingTicks", 600, 20, 36000);
 
         builder.pop();
         builder.comment("Companion auto-spawn (spawned automatically when a world loads, no command needed)").push("spawn");
