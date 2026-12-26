@@ -96,7 +96,7 @@ public final class CompanionConfig {
             .comment("When true, the companion's TTS is spatialized: volume and stereo panning adjust based on the companion's position relative to you (closer = louder, left/right = panned). Default true.")
             .define("ttsSpatial", true);
         TTS_PATCH_LAUNCHER = builder
-            .comment("WARNING (macOS only): the official Minecraft Launcher lacks microphone permission, so voice input returns silence. When enabled, this patches the launcher's Info.plist (adds NSMicrophoneUsageDescription) and strips its code signature so macOS will prompt for mic access. This MODIFIES your launcher on disk; a launcher update will undo it. Only enable if you understand this. Default false.")
+            .comment("WARNING (macOS only): the official Minecraft Launcher lacks microphone permission, so voice input returns silence. When enabled, this patches the launcher's Info.plist (adds NSMicrophoneUsageDescription), strips its code signature, and re-signs it ad-hoc so macOS will prompt for mic access. This MODIFIES your launcher on disk; a launcher update will undo it. NOTE: after patching, the launcher may ask for your Microsoft credentials a few times — just click through them all; it works after that. Only enable if you understand this. Default false.")
             .define("ttsPatchLauncher", false);
         DEBUG_TICKS = builder
             .comment("When true, each autonomous companion tick is announced in chat (debug aid). Default false.")

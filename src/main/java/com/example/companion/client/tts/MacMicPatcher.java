@@ -134,7 +134,10 @@ public final class MacMicPatcher {
      * strips its code signature. Call from a background thread. Returns true on success.
      *
      * <p>Order matters: strip the signature FIRST, then edit the plist (matching the Simple Voice
-     * Chat approach) — editing a signed bundle would invalidate the signature anyway.</p>
+     * Chat approach) — editing a signed bundle would invalidate the signature anyway. Finally, we
+     * <b>re-sign ad-hoc</b> so the launcher stays launchable (an unsigned bundle can make macOS
+     * re-prompt for credentials / refuse to launch). The ad-hoc signature is local-only (not
+     * notarized), which is fine for running the game.</p>
      */
     public static boolean patch(final Path appPath) {
         try {
@@ -145,6 +148,11 @@ public final class MacMicPatcher {
             // 2. Add the usage-description key to the Info.plist.
             if (!addUsageDescription(appPath)) {
                 return false;
+            }
+            // 3. Re-sign ad-hoc so the launcher stays launchable and doesn't break.
+            if (!resignAdHoc(appPath)) {
+                LOGGER.warn("Companion: ad-hoc re-sign failed — the launcher may need to be re-signed "
+                    + "manually: codesign --force --deep --sign - <Minecraft.app>");
             }
             LOGGER.info("Companion: patched the Minecraft Launcher for microphone access. "
                 + "Restart the launcher/game for it to take effect.");
@@ -157,8 +165,33 @@ public final class MacMicPatcher {
 
     /** Strips the launcher's code signature via {@code codesign --deep --remove-signature}. */
     private static boolean removeSignature(final Path appPath) throws IOException, InterruptedException {
-        final ProcessBuilder pb = new ProcessBuilder(
-            "codesign", "--verbose", "--deep", "--remove-signature", appPath.toFile().getAbsolutePath());
+        return runCodesign(appPath, "stripped launcher signature",
+            "--verbose", "--deep", "--remove-signature");
+    }
+
+    /**
+     * Re-signs the launcher ad-hoc ({@code codesign --force --deep --sign -}) so it stays launchable
+     * after the signature was stripped and the plist edited. Ad-hoc = signed with a local identity,
+     * not notarized; that's fine for running the game and avoids the "unsigned app" credential prompts.
+     */
+    private static boolean resignAdHoc(final Path appPath) throws IOException, InterruptedException {
+        return runCodesign(appPath, "re-signed launcher ad-hoc",
+            "--force", "--deep", "--sign", "-");
+    }
+
+    /**
+     * Runs a codesign command and logs the result. Returns true on success (exit 0). The log message
+     * is passed separately so it isn't mistaken for a codesign argument or path.
+     */
+    private static boolean runCodesign(final Path appPath, final String logMessage, final String... args)
+            throws IOException, InterruptedException {
+        final java.util.List<String> cmd = new java.util.ArrayList<>();
+        cmd.add("codesign");
+        for (final String a : args) {
+            cmd.add(a);
+        }
+        cmd.add(appPath.toFile().getAbsolutePath());
+        final ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.redirectErrorStream(true);
         final Process process = pb.start();
         final String output = readAll(process.getInputStream());
@@ -167,7 +200,7 @@ public final class MacMicPatcher {
             LOGGER.error("Companion: codesign failed (exit {}): {}", exit, output);
             return false;
         }
-        LOGGER.info("Companion: stripped launcher signature");
+        LOGGER.info("Companion: {}", logMessage);
         return true;
     }
 

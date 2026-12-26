@@ -144,11 +144,19 @@ public final class CompanionConfigScreen extends Screen {
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 12;
         this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
-            Component.literal("mic usage description + strips its signature). MODIFIES your launcher;")
+            Component.literal("mic usage description, re-signs it ad-hoc). MODIFIES your launcher;")
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 12;
         this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
-            Component.literal("a launcher update undoes it. Enable only if you understand this.")
+            Component.literal("a launcher update undoes it. NOTE: after patching, the launcher may")
+                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("ask for your Microsoft credentials a few times — just click through")
+                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("them all; it works after that. Enable only if you understand this.")
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 14;
         this.ttsPatchLauncherBox = Checkbox.builder(Component.literal("Patch launcher for mic access (macOS, risky)"), this.font)
