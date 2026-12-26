@@ -231,8 +231,28 @@ public final class SttController {
     private static void sendToServer(final String message) {
         final Minecraft mc = Minecraft.getInstance();
         if (mc.getConnection() != null) {
-            mc.getConnection().sendChat(message);
+            mc.getConnection().sendChat(sanitizeForChat(message));
         }
+    }
+
+    /**
+     * Strips characters the chat/signing system rejects (control characters, and the section symbol
+     * which Minecraft uses for formatting codes) so a stray transcription can never kick the player
+     * with "Illegal characters in chat".
+     */
+    private static String sanitizeForChat(final String message) {
+        if (message == null) {
+            return "";
+        }
+        final StringBuilder sb = new StringBuilder(message.length());
+        for (int i = 0; i < message.length(); i++) {
+            final char c = message.charAt(i);
+            // Drop control chars (< 0x20) and the section symbol (0xA7, Minecraft formatting code).
+            if (c >= 0x20 && c != 0xA7) {
+                sb.append(c);
+            }
+        }
+        return sb.toString().trim();
     }
 
     /**

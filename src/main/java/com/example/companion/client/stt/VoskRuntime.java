@@ -147,15 +147,39 @@ public final class VoskRuntime {
             final Method getFinalResult = recognizerClass.getMethod("getFinalResult");
 
             // Feed the audio; if a complete result is ready, return it.
+            String raw;
             if ((Boolean) acceptWaveForm.invoke(recognizer, pcmAudio, pcmAudio.length)) {
-                return (String) getResult.invoke(recognizer);
+                raw = (String) getResult.invoke(recognizer);
+            } else {
+                // No complete result yet; return the final result (may be empty).
+                raw = (String) getFinalResult.invoke(recognizer);
             }
-            // No complete result yet; return the final result (may be empty).
-            return (String) getFinalResult.invoke(recognizer);
+            return extractText(raw);
         } catch (final Exception e) {
             LOGGER.error("STT: transcription failed", e);
             return "";
         }
+    }
+
+    /**
+     * Vosk's {@code getResult()}/{@code getFinalResult()} return a JSON string like
+     * {@code {"text": "hello"}} (or with extra fields). Extract just the {@code text} value so we
+     * send clean text to chat instead of raw JSON (raw JSON contains characters the chat rejects,
+     * which would kick the player). Falls back to the raw string if it isn't parseable JSON.
+     */
+    private static String extractText(final String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        try {
+            final com.google.gson.JsonObject obj = com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
+            if (obj.has("text")) {
+                return obj.get("text").getAsString().trim();
+            }
+        } catch (final Exception ignored) {
+            // Not JSON (or no text field) — fall through and return the raw string.
+        }
+        return raw.trim();
     }
 
     /** Whether Vosk is ready to transcribe. */

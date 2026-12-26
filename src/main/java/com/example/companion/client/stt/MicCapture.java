@@ -31,6 +31,8 @@ public final class MicCapture {
 
     /** Recent mic activity level (0..1), used by the on-screen listening indicator. */
     private static volatile float level = 0.0f;
+    /** Running noise floor (quietest recent RMS), used to subtract ambient noise from the level. */
+    private static volatile double noiseFloor = 0.0;
 
     private MicCapture() {}
 
@@ -54,6 +56,7 @@ public final class MicCapture {
 
             buffer.clear();
             level = 0.0f;
+            noiseFloor = 0.0;
             capturing = true;
             captureThread = new Thread(() -> {
                 final byte[] chunk = new byte[BUFFER_CHUNK];
@@ -126,7 +129,8 @@ public final class MicCapture {
 
     /**
      * Computes a 0..1 activity level from a PCM chunk (RMS of 16-bit samples, scaled so normal
-     * speech reaches near full scale).
+     * speech reaches near full scale). Uses a noise floor so a quiet room reads ~0 and speech
+     * clearly lights the bar.
      */
     private static float computeLevel(final byte[] chunk, final int length) {
         double sumSquares = 0.0;
@@ -141,8 +145,16 @@ public final class MicCapture {
             return 0.0f;
         }
         final double rms = Math.sqrt(sumSquares / samples);
-        // Scale: RMS ~3000 (quiet room) -> ~0, RMS ~12000 (normal speech) -> ~1.
-        final float normalized = (float) ((rms - 1500.0) / 10000.0);
-        return Math.max(0.0f, Math.min(1.0f, normalized));
+        // Track a running noise floor (the quietest recent level) so we can subtract ambient noise.
+        noiseFloor = Math.min(noiseFloor * 0.999 + rms * 0.001, rms);
+        // Scale relative to the noise floor: speech is typically several times louder than the floor.
+        // Use a generous range so even moderate speech lights the bar clearly.
+        final double effective = rms - noiseFloor;
+        final float normalized = (float) (effective / 6000.0);
+        final float result = Math.max(0.0f, Math.min(1.0f, normalized));
+        if (LOGGER.isDebugEnabled() && result > 0.05f) {
+            LOGGER.debug("STT: mic level rms={} floor={} -> {}", (int) rms, (int) noiseFloor, result);
+        }
+        return result;
     }
 }
