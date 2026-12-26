@@ -205,6 +205,10 @@ public final class CompanionAgent {
                     if (srv == null) {
                         return;
                     }
+                    // The companion is now actually speaking — clear the "Thinking..." bubble so it
+                    // spans the whole pipeline (LLM processing AND up to the moment it talks), not just
+                    // the model's response.
+                    CompanionSpeechPacket.sendThinking(companion, false);
                     if (bubbles) {
                         // Send the bubble to nearby players; the CLIENT fades it by distance (so it's
                         // "quieter" farther away). Send within a generous range so the fade is visible;

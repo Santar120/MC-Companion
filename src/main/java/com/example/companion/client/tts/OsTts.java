@@ -210,13 +210,12 @@ public final class OsTts {
             return;
         }
 
-        // 2. Otherwise, if something is playing, keep it tracking the companion + listener.
+        // 2. Otherwise, keep tracking the companion + listener so the 3D panning/volume stay correct
+        //    as the player moves. Update the position EVERY tick (don't gate on isPlaying(), which is
+        //    a blocking cross-thread call and could drop updates); OpenAlPositionalPlayer.updatePosition
+        //    is a no-op if nothing is playing.
         final java.util.UUID id = activeCompanionId;
         if (id == null) {
-            return;
-        }
-        if (!OpenAlPositionalPlayer.isPlaying()) {
-            activeCompanionId = null; // playback finished — stop tracking
             return;
         }
         final net.minecraft.world.entity.Entity companion = mc.level.getEntity(id);
