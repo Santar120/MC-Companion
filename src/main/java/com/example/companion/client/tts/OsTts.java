@@ -42,29 +42,54 @@ public final class OsTts {
     }
 
     /**
+     * Whether TTS is enabled and would actually speak this message (so the caller can decide whether
+     * to defer the speech bubble until the audio starts, keeping bubble + voice in sync).
+     */
+    public static boolean willSpeak(final String text, final java.util.UUID companionId) {
+        if (text == null || text.isBlank()) {
+            return false;
+        }
+        return Boolean.TRUE.equals(com.example.companion.CompanionConfig.TTS_ENABLED.get());
+    }
+
+    public static void speak(final String text, final java.util.UUID companionId) {
+        speak(text, companionId, null);
+    }
+
+    /**
      * Speaks the text, optionally positionally at the given companion entity (so the volume/panning
      * react to the player's position relative to the companion). Positional playback requires macOS
      * (the PCM is generated via {@code say} + {@code afconvert}) and spatial audio being enabled;
      * otherwise it falls back to plain OS playback.
      *
-     * @param text         the text to speak
-     * @param companionId  the companion's entity UUID for positional playback, or null for plain playback
+     * @param text            the text to speak
+     * @param companionId     the companion's entity UUID for positional playback, or null for plain playback
+     * @param onPlaybackStart a callback invoked (render thread) right when audio playback begins — used
+     *                        to show the speech bubble at the same moment the voice starts, so they're in sync
      */
-    public static void speak(final String text, final java.util.UUID companionId) {
+    public static void speak(final String text, final java.util.UUID companionId,
+                             final Runnable onPlaybackStart) {
         if (text == null || text.isBlank()) {
             return;
         }
         if (!Boolean.TRUE.equals(com.example.companion.CompanionConfig.TTS_ENABLED.get())) {
+            // TTS off — fire the callback immediately so the bubble still shows.
+            if (onPlaybackStart != null) {
+                onPlaybackStart.run();
+            }
             return;
         }
         // Positional (3D) playback: macOS + spatial enabled + we have a companion to position at.
         final boolean spatial = Boolean.TRUE.equals(com.example.companion.CompanionConfig.TTS_SPATIAL.get());
         if (spatial && companionId != null && isMac()) {
-            speakPositional(text, companionId);
+            speakPositional(text, companionId, onPlaybackStart);
             return;
         }
-        // Plain (non-positional) playback via the OS tool.
+        // Plain (non-positional) playback via the OS tool. Fire the callback when playback starts.
         speaking = true;
+        if (onPlaybackStart != null) {
+            onPlaybackStart.run();
+        }
         final Thread thread = new Thread(() -> {
             try {
                 speakBlocking(text);
@@ -87,8 +112,11 @@ public final class OsTts {
      * {@link #tickPositional}) for positional playback. The generation is async so it doesn't block;
      * the actual OpenAL playback happens on the render thread where the OpenAL context is current.
      */
-    private static void speakPositional(final String text, final java.util.UUID companionId) {
+    private static void speakPositional(final String text, final java.util.UUID companionId,
+                                        final Runnable onPlaybackStart) {
         speaking = true;
+        // Stash the callback so the render thread can fire it when playback actually starts.
+        pendingOnPlaybackStart = onPlaybackStart;
         final Thread thread = new Thread(() -> {
             try {
                 // Generate the PCM audio file (macOS say + afconvert) on this background thread.
@@ -107,6 +135,7 @@ public final class OsTts {
             } catch (final Exception e) {
                 LOGGER.debug("TTS: positional generation failed: {}", e.getMessage());
                 speaking = false;
+                pendingOnPlaybackStart = null;
             }
         }, "Companion-TTS-Gen");
         thread.setDaemon(true);
@@ -117,6 +146,8 @@ public final class OsTts {
     private static volatile byte[] pendingPcm = null;
     private static volatile int pendingSampleRate = 22050;
     private static volatile java.util.UUID pendingCompanionId = null;
+    /** Callback fired (render thread) when positional playback starts — used to sync the speech bubble. */
+    private static volatile Runnable pendingOnPlaybackStart = null;
 
     /** The companion entity currently being tracked for positional TTS (null if none). */
     private static volatile java.util.UUID activeCompanionId = null;
@@ -148,6 +179,15 @@ public final class OsTts {
                 LOGGER.debug("TTS: positional playback failed: {}", t.getMessage());
             } finally {
                 speaking = false;
+            }
+            // Fire the bubble callback NOW that the audio is actually playing, so bubble + voice sync.
+            final Runnable cb = pendingOnPlaybackStart;
+            pendingOnPlaybackStart = null;
+            if (cb != null) {
+                try {
+                    cb.run();
+                } catch (final Throwable ignored) {
+                }
             }
             return;
         }
