@@ -31,6 +31,9 @@ public final class ClientModInit {
         // Overhead speech-bubble renderer for companion speech.
         CompanionSpeechBubbles.init();
 
+        // Animated "Thinking..." bubble shown while the companion's LLM is processing.
+        com.example.companion.client.tts.ThinkingBubble.init();
+
         // Push-to-talk speech-to-text (only active when enabled in config).
         com.example.companion.client.stt.SttClientEvents.init();
         // On-screen "listening" indicator (red XP-style bar + live partial text) while holding the key.

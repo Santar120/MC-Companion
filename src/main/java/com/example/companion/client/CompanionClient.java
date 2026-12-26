@@ -22,6 +22,11 @@ public final class CompanionClient {
 
     private CompanionClient() {}
 
+    /** Called on the client main thread when a companion's thinking state changes. */
+    public static void onThinking(final UUID entityId, final boolean thinking) {
+        com.example.companion.client.tts.ThinkingBubble.onThinking(entityId, thinking);
+    }
+
     /** Called on the client main thread when a companion speech packet arrives. */
     public static void onSpeech(final UUID entityId, final String message) {
         // If TTS will speak this, defer the bubble until the audio actually starts playing (so the

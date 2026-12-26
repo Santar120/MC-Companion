@@ -23,6 +23,13 @@ public final class CompanionSpeechPacket {
     /** The payload: which entity spoke, and what it said. */
     public record Speech(UUID entityId, String message) {}
 
+    /**
+     * Server -> client: a companion's thinking state. When {@code thinking} is true, the client shows
+     * an animated "Thinking..." bubble above the companion while the LLM processes; when false, the
+     * bubble is cleared (the real response bubble takes over).
+     */
+    public record Thinking(UUID entityId, boolean thinking) {}
+
     /** Server -> client: capture a screenshot for the companion's {@code sight} tool. */
     public record SightRequest(UUID requestId, UUID companionId) {}
 
@@ -58,6 +65,18 @@ public final class CompanionSpeechPacket {
             // in the client-only CompanionClient, which forwards to the speech-bubble renderer.
             .consumerMainThread((speech, context) ->
                 com.example.companion.client.CompanionClient.onSpeech(speech.entityId(), speech.message()))
+            .add();
+
+        // Server -> client: the companion's thinking state (drives the animated "Thinking..." bubble).
+        channel.messageBuilder(Thinking.class, 4)
+            .direction(PacketFlow.CLIENTBOUND)
+            .encoder((thinking, buf) -> {
+                buf.writeUUID(thinking.entityId());
+                buf.writeBoolean(thinking.thinking());
+            })
+            .decoder(buf -> new Thinking(buf.readUUID(), buf.readBoolean()))
+            .consumerMainThread((thinking, context) ->
+                com.example.companion.client.CompanionClient.onThinking(thinking.entityId(), thinking.thinking()))
             .add();
 
         // Server -> client: capture a screenshot for the sight tool.
@@ -133,6 +152,22 @@ public final class CompanionSpeechPacket {
             channel.send(new Speech(entity.getUUID(), message), PacketDistributor.PLAYER.with(player));
         } catch (final RuntimeException e) {
             LOGGER.warn("Failed to send speech packet: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Sends a thinking-state packet to all players tracking the companion (drives the animated
+     * "Thinking..." bubble). {@code thinking=true} shows it; {@code false} clears it.
+     */
+    public static void sendThinking(final net.minecraft.world.entity.Entity entity, final boolean thinking) {
+        if (channel == null) {
+            return;
+        }
+        try {
+            channel.send(new Thinking(entity.getUUID(), thinking),
+                PacketDistributor.TRACKING_ENTITY_AND_SELF.with(entity));
+        } catch (final RuntimeException e) {
+            LOGGER.warn("Failed to send thinking packet: {}", e.getMessage());
         }
     }
 

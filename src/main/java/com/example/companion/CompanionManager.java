@@ -272,6 +272,8 @@ public final class CompanionManager {
             final String prompt = player.getGameProfile().name() + ": " + message;
             state.agentBusy = true;
             state.ticksSinceLastTurn = 0;
+            // Show the animated "Thinking..." bubble while the LLM processes.
+            com.example.companion.network.CompanionSpeechPacket.sendThinking(companion, true);
             final MinecraftServer finalServer = server;
             net.minecraft.util.Util.backgroundExecutor().execute(() -> {
                 try {
@@ -282,6 +284,8 @@ public final class CompanionManager {
                     LOGGER.error("Chat turn failed for companion {}", entry.getKey(), e);
                 } finally {
                     state.agentBusy = false;
+                    // Clear the thinking bubble once the turn is done (the response bubble takes over).
+                    com.example.companion.network.CompanionSpeechPacket.sendThinking(companion, false);
                 }
             });
             break; // One companion responds to a given chat message.
