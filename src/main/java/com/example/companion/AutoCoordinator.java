@@ -151,6 +151,47 @@ public final class AutoCoordinator {
                 state.setCoordinatorMode(AutoCoordinatorMode.IDLE);
                 return true;
             }
+            case FOOD_RUN -> {
+                // Hunger very low with no food in inventory — head home to eat from the home chests.
+                if (!CompanionHunger.isHungry(face)) {
+                    // Got food some other way (e.g. the player dropped some) — cancel the run.
+                    state.setCoordinatorMode(AutoCoordinatorMode.IDLE);
+                    return false;
+                }
+                final DesignatedArea.Area home = areas.find(DesignatedArea.Type.HOME);
+                if (home == null) {
+                    // No home designated — can't fetch food; ask the player instead (once), then idle.
+                    askPlayerForFood(face, state);
+                    state.setCoordinatorMode(AutoCoordinatorMode.IDLE);
+                    return false;
+                }
+                final Vec3 target = Vec3.atCenterOf(home.center());
+                if (face.position().distanceToSqr(target) <= HOME_REACH * HOME_REACH) {
+                    // Arrived home — eat from the home chests next tick.
+                    state.setCoordinatorMode(AutoCoordinatorMode.EATING);
+                    LOGGER.info("Coordinator: arrived home — eating");
+                    return true;
+                }
+                if (brain.getNavigation().isDone() || brain.getNavigation().getPath() == null) {
+                    brain.getNavigation().moveTo(target.x, target.y, target.z, 1.0);
+                }
+                return true;
+            }
+            case EATING -> {
+                // At home — grab food from the home chests and eat until fed (or out of food).
+                if (!CompanionHunger.isHungry(face)) {
+                    // Already fed (e.g. absorbed food from the player en route) — nothing to do.
+                    state.setCoordinatorMode(AutoCoordinatorMode.IDLE);
+                    return true;
+                }
+                final boolean ate = eatFromHomeChests(level, face, areas, server);
+                if (!ate) {
+                    // No food at home either — ask the player for food, then stop managing.
+                    askPlayerForFood(face, state);
+                }
+                state.setCoordinatorMode(AutoCoordinatorMode.IDLE);
+                return true;
+            }
             default -> {
                 return false;
             }
@@ -241,5 +282,93 @@ public final class AutoCoordinator {
             }
         }
         LOGGER.info("Coordinator: restocked {} torches, {} pickaxes", torchesTaken, pickaxesTaken);
+    }
+
+    /**
+     * Eats food from the home area's chests: grabs food into the inventory and eats until fed (or
+     * out of food). Returns true if it found and ate at least one food item, false if there was no
+     * food at home (so the caller can ask the player instead).
+     */
+    private static boolean eatFromHomeChests(final ServerLevel level, final Mannequin face,
+                                             final DesignatedArea areas,
+                                             final net.minecraft.server.MinecraftServer server) {
+        final DesignatedArea.Area home = areas.find(DesignatedArea.Type.HOME);
+        if (home == null) {
+            return false;
+        }
+        // First, pull some food from the home chests into the inventory (a few items).
+        int foodGrabbed = grabFoodFromHomeChests(level, face, home);
+        // Then eat from the inventory until fed (or no food left).
+        int eaten = 0;
+        while (CompanionHunger.isHungry(face)) {
+            final net.minecraft.world.item.ItemStack ate = CompanionHunger.eatFromInventory(face);
+            if (ate == null) {
+                break; // No more food in the inventory.
+            }
+            eaten++;
+        }
+        LOGGER.info("Coordinator: ate {} food item(s) from home (grabbed {})", eaten, foodGrabbed);
+        return eaten > 0;
+    }
+
+    /**
+     * Grabs up to a few food items from the home area's chests into the companion's inventory.
+     * Returns how many food items were grabbed.
+     */
+    private static int grabFoodFromHomeChests(final ServerLevel level, final Mannequin face,
+                                              final DesignatedArea.Area home) {
+        int grabbed = 0;
+        final int desired = 6; // Grab a handful so it can eat a few times.
+        for (int dx = -12; dx <= 12; dx++) {
+            for (int dy = -12; dy <= 12; dy++) {
+                for (int dz = -12; dz <= 12; dz++) {
+                    final BlockPos pos = home.center().offset(dx, dy, dz);
+                    if (level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.CHEST)) {
+                        final var be = level.getBlockEntity(pos);
+                        if (be instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest) {
+                            for (int slot = 0; slot < chest.getContainerSize() && grabbed < desired; slot++) {
+                                final net.minecraft.world.item.ItemStack item = chest.getItem(slot);
+                                if (item.isEmpty() || !CompanionHunger.isFood(item)) {
+                                    continue;
+                                }
+                                final int take = Math.min(item.getCount(), desired - grabbed);
+                                final net.minecraft.world.item.ItemStack taken = item.copy();
+                                taken.setCount(take);
+                                item.shrink(take);
+                                chest.setItem(slot, item.isEmpty()
+                                    ? net.minecraft.world.item.ItemStack.EMPTY : item);
+                                chest.setChanged();
+                                com.example.companion.CompanionInventory.addItem(face, taken);
+                                grabbed += take;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return grabbed;
+    }
+
+    /**
+     * Asks the player for food (broadcasts a message to all players, prefixed with the companion's
+     * name). Used when the companion is hungry but has no food in its inventory or at home.
+     */
+    private static void askPlayerForFood(final Mannequin face, final CompanionState state) {
+        // Only ask once per hunger episode (don't spam every tick while still hungry).
+        if (state.foodAsked) {
+            return;
+        }
+        state.foodAsked = true;
+        final String name = face.getCustomName() != null
+            ? face.getCustomName().getString() : "Companion";
+        final net.minecraft.server.MinecraftServer server = face.level().getServer();
+        if (server != null) {
+            server.getPlayerList().broadcastSystemMessage(
+                net.minecraft.network.chat.Component.literal(
+                    "[" + name + "] I'm getting hungry and I'm out of food! Could you give me "
+                        + "something to eat? (Drop food near me or put it in a home chest.)"),
+                false);
+        }
+        LOGGER.info("Coordinator: companion asked the player for food");
     }
 }

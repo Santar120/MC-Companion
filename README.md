@@ -67,6 +67,9 @@ or swings a pickaxe — the code does that.
 - **Tool repair** — repairs nearly-broken diamond/iron tools at the anvil instead of discarding them
 - **Supply runs** — heads home to restock torches/pickaxes when low
 - **Dump at home** — unloads excess into sign-labeled chests, keeping tools/armor/food/torches/material
+- **Hunger** — gets hungry like a player (drains as it travels/works), eats from its inventory when
+  hungry, never starves to death (just slows down at 0). Heads home to eat when very low, or asks
+  you for food. Feed it by dropping food at its feet.
 
 **Autonomy:**
 - **Auto-coordinator** — chains jobs autonomously: quarry → inventory full → home → dump → cleared →

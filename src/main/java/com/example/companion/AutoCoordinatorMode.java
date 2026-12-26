@@ -9,6 +9,8 @@ package com.example.companion;
  *   <li>{@link #DUMPING} — arrived home; dumping the inventory into the home's chests.</li>
  *   <li>{@link #SUPPLY_RUN} — torches/pickaxes low; navigating home to restock.</li>
  *   <li>{@link #RESTOCKING} — arrived home; grabbing torches/pickaxes from the home chests.</li>
+ *   <li>{@link #FOOD_RUN} — hunger very low with no food in inventory; navigating home to eat.</li>
+ *   <li>{@link #EATING} — arrived home; eating food from the home chests (or asking the player).</li>
  * </ul>
  */
 public enum AutoCoordinatorMode {
@@ -17,5 +19,7 @@ public enum AutoCoordinatorMode {
     DUMPING,
     SUPPLY_RUN,
     RESTOCKING,
-    LOADOUT
+    LOADOUT,
+    FOOD_RUN,
+    EATING
 }

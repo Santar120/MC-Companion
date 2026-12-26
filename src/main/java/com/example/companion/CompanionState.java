@@ -68,6 +68,19 @@ public final class CompanionState {
     /** The auto-coordinator's current mode (IDLE / heading home / dumping). */
     private AutoCoordinatorMode coordinatorMode = AutoCoordinatorMode.IDLE;
 
+    /**
+     * The companion's brain position at the last hunger tick, used to measure travel distance for
+     * hunger depletion. In-memory only (resets on world reload, which is fine — we just skip the
+     * first tick's travel). Null until the first hunger tick.
+     */
+    public net.minecraft.world.phys.Vec3 lastHungerPos = null;
+
+    /**
+     * True once the companion has asked the player for food during the current hunger episode, so
+     * it doesn't spam the request every tick. Reset to false once the companion eats (gets fed).
+     */
+    public boolean foodAsked = false;
+
     /** The currently active job. */
     private Job currentJob = Job.IDLE;
     /** Free-text personality/identity guide for the system prompt. */

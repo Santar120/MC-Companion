@@ -9,6 +9,13 @@ All notable changes to this project will be documented in this file.
   feet) when you're running or when you get far enough apart that walking would visibly fall behind
   (8+ blocks). It uses Minecraft's own sprint speed boost (1.3x), so it runs at the same relative
   speed you do, and drops back to a walk as it closes in.
+- **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and
+  works (faster when sprinting or working a job). It eats food from its inventory automatically when
+  hungry. It will **never starve to death** — at 0 hunger it just moves slower (slowness effect) and
+  stops healing. When hunger gets very low and it has no food, it heads home to eat from the home
+  chests, or asks you for food in chat if there's none. **Feed it by dropping food at its feet** —
+  dropped food nearby is absorbed straight into its inventory. Its hunger is visible via the `peek`
+  tool, and it can mention being hungry to you.
 
 ## [0.3.0] - 2026-12-26
 

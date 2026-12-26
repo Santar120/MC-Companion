@@ -187,6 +187,14 @@ public final class CompanionManager {
                 continue; // Face gone (despawned/removed); state will be cleaned up elsewhere.
             }
 
+            // Hunger tick: deplete hunger from travel/working, auto-eat from the inventory, apply
+            // the starving slowness penalty, and trigger a FOOD_RUN when hungry with no food. Runs
+            // before the job tick so a freshly-triggered FOOD_RUN is picked up by the coordinator.
+            final net.minecraft.world.entity.Mob hungerBrain =
+                companion.level() instanceof ServerLevel hungerLevel
+                    ? findLinkedBrain(hungerLevel, companion.getUUID()) : null;
+            HungerSystem.tick(server, companion, state, hungerBrain);
+
             // Tick the active job's autonomous process (e.g. fishing) every server tick, independent
             // of LLM turns. Jobs are pure code — no LLM involved.
             tickActiveJob(server, companion, state);

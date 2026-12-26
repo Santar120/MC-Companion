@@ -363,6 +363,18 @@ public final class CompanionAgent {
             .append(", facing ").append(companion.getDirection().getName()).append(".\n");
         sb.append("Health: ").append(String.format("%.1f", companion.getHealth()))
             .append("/").append(String.format("%.1f", companion.getMaxHealth())).append(".\n");
+        // Hunger: tell the LLM how hungry it is so it can mention it / ask the player for food.
+        final int food = CompanionHunger.getFoodLevel(companion);
+        sb.append("Hunger: ").append(food).append("/").append(CompanionHunger.MAX_FOOD);
+        if (CompanionHunger.isStarving(companion)) {
+            sb.append(" (STARVING — I need food badly! I move slower and can't heal. ")
+                .append("Ask the player for food or head home to eat.)");
+        } else if (CompanionHunger.isHungry(companion)) {
+            sb.append(" (hungry — I should eat soon.)");
+        } else {
+            sb.append(" (fed).");
+        }
+        sb.append("\n");
         // List a few nearby entities for context.
         sb.append("Nearby entities: ");
         int count = 0;
@@ -428,6 +440,11 @@ public final class CompanionAgent {
             .append("chat does NOTHING — only the set_job tool makes you move. 'follow' and 'idle' are ")
             .append("always available (no designated area needed). Call the tool AND briefly acknowledge ")
             .append("it in chat.\n");
+        sb.append("You get hungry like a player: your hunger drains as you travel and work, and you ")
+            .append("eat food from your inventory automatically when hungry. You can't starve to death, ")
+            .append("but when you're very hungry you'll head home to eat (or ask the player for food if ")
+            .append("you're out). Use 'peek' to check your hunger. You can mention being hungry to the ")
+            .append("player and ask them for food.\n");
         sb.append("Keep responses short and conversational — you're a companion, not a narrator.\n");
         return sb.toString();
     }
