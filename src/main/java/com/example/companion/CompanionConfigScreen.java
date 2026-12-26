@@ -255,15 +255,17 @@ public final class CompanionConfigScreen extends Screen {
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 14;
 
-        // Model size: a cycling toggle button (small -> medium -> large -> small) instead of a text box.
-        y = this.row("Model size", labelX, y, "", box -> {}, fieldX); // label only
+        // Model size: a cycling toggle button (small -> medium -> large -> small) instead of a text
+        // box. Just a label on the left + the button on the right (no empty text box).
+        this.addRenderableWidget(new StringWidget(labelX, y + 3, labelWidth, 9,
+            Component.literal("Model size").withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
         this.sttModelSizeButton = Button.builder(modelSizeButtonLabel(), button -> {
                 // Cycle to the next tier and save immediately.
                 final String next = nextModelSize(CompanionConfig.STT_MODEL_SIZE.get());
                 CompanionConfig.STT_MODEL_SIZE.set(next);
                 button.setMessage(modelSizeButtonLabel());
             })
-            .bounds(fieldX, y - 3, fieldWidth, 18)
+            .bounds(fieldX, y, fieldWidth, 18)
             .build();
         this.addRenderableWidget(this.sttModelSizeButton);
         y += ROW_HEIGHT;

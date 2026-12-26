@@ -195,6 +195,32 @@ public final class VoskRuntime {
         return raw.trim();
     }
 
+    /**
+     * Like {@link #extractText} but NEVER returns raw JSON — if the input isn't parseable JSON with
+     * a text/partial field, returns empty instead. Used for the on-screen live display so a stray
+     * unparseable result during a pause can never flash raw JSON on screen.
+     */
+    private static String extractTextSafe(final String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        try {
+            final com.google.gson.JsonObject obj = com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
+            if (obj.has("partial")) {
+                final String partial = obj.get("partial").getAsString().trim();
+                if (!partial.isEmpty()) {
+                    return partial;
+                }
+            }
+            if (obj.has("text")) {
+                return obj.get("text").getAsString().trim();
+            }
+        } catch (final Exception ignored) {
+            // Not parseable JSON — return empty rather than flashing raw JSON on screen.
+        }
+        return "";
+    }
+
     /** Whether Vosk is ready to transcribe. */
     public static boolean isReady() {
         return model != null;
@@ -250,10 +276,14 @@ public final class VoskRuntime {
             } else {
                 // No complete result yet: getPartialResult() returns {"partial": "...", "text": "..."}.
                 // The "partial" field is the in-progress words. Show completed + in-progress so the
-                // live preview reads as one continuous transcript.
+                // live preview reads as one continuous transcript. Use extractTextSafe so a stray
+                // unparseable result during a pause never flashes raw JSON on screen.
                 final String partialJson = (String) getPartial.invoke(recognizer);
-                final String inProgress = extractText(partialJson);
-                partialText = (completedText + " " + inProgress).trim();
+                final String inProgress = extractTextSafe(partialJson);
+                if (!inProgress.isBlank()) {
+                    partialText = (completedText + " " + inProgress).trim();
+                }
+                // If nothing in progress, keep showing the completed text (don't clear to JSON).
             }
             // Keep partialText in sync with completedText when there's no in-progress speech yet.
             if (partialText.isEmpty()) {
