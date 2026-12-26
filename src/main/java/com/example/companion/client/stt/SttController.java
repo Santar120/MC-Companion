@@ -24,6 +24,14 @@ public final class SttController {
     private static boolean keyWasDown = false;
     private static boolean initializing = false;
 
+    // ---- Delayed-send review state ----
+    /** The message currently being previewed before send (null when nothing is pending). */
+    private static String pendingMessage = null;
+    /** When the pending preview started (ms since epoch). */
+    private static long pendingSince = 0L;
+    /** Whether the key was tapped (pressed + released quickly) to cancel the pending preview. */
+    private static boolean cancelTap = false;
+
     private SttController() {}
 
     /**
@@ -41,9 +49,13 @@ public final class SttController {
 
         final boolean keyDown = isPushToTalkKeyDown(mc);
 
+        // Handle the delayed-send review window (if a message is pending preview).
+        handlePendingReview(keyDown);
+
         if (keyDown && !keyWasDown) {
             // Key just pressed — start capturing (and ensure Vosk is ready).
             keyWasDown = true;
+            pressTime = System.currentTimeMillis();
             ensureVoskReadyAsync();
             MicCapture.start();
             // Start the live recognizer for on-screen partial transcription (no-op if Vosk isn't
@@ -53,7 +65,7 @@ public final class SttController {
             }
             LOGGER.debug("STT: push-to-talk pressed — capturing");
         } else if (!keyDown && keyWasDown) {
-            // Key released — stop capturing, transcribe, and send.
+            // Key released — stop capturing, transcribe, and send (or queue for review).
             keyWasDown = false;
             VoskRuntime.stopLive();
             final byte[] audio = MicCapture.stopAndCapture();
@@ -61,6 +73,52 @@ public final class SttController {
                 transcribeAndSendAsync(audio);
             }
             LOGGER.debug("STT: push-to-talk released — transcribing");
+        }
+    }
+
+    /** When the key was pressed (ms), used to distinguish a tap (cancel) from a hold (overwrite). */
+    private static long pressTime = 0L;
+
+    /**
+     * Handles the delayed-send review window. While a message is pending preview:
+     * <ul>
+     *   <li>If the delay has elapsed, send it.</li>
+     *   <li>If the key is pressed again: a quick tap cancels the pending message; a hold (released
+     *       later) overwrites it with the new utterance (handled by the normal capture flow).</li>
+     * </ul>
+     */
+    private static void handlePendingReview(final boolean keyDown) {
+        if (pendingMessage == null) {
+            return;
+        }
+        final long elapsed = System.currentTimeMillis() - pendingSince;
+        final long delayMs = Math.max(1, CompanionConfig.STT_DELAY_SECONDS.get()) * 1000L;
+
+        if (keyDown && !keyWasDown) {
+            // Key pressed while a preview is pending. Remember it so we can tell tap vs. hold on
+            // release. A tap (released quickly) cancels; a hold overwrites via the capture flow.
+            cancelTap = true;
+            return;
+        }
+        if (!keyDown && cancelTap) {
+            // Key released after a press during preview — decide tap vs. hold.
+            cancelTap = false;
+            final long heldMs = System.currentTimeMillis() - pressTime;
+            if (heldMs < 300) {
+                // Quick tap — cancel the pending message.
+                LOGGER.info("STT: preview cancelled by tap");
+                pendingMessage = null;
+                return;
+            }
+            // Held — the new utterance will replace the pending message when it transcribes.
+            pendingMessage = null;
+            return;
+        }
+        if (elapsed >= delayMs) {
+            // Delay elapsed — send the pending message.
+            final String message = pendingMessage;
+            pendingMessage = null;
+            sendToServer(message);
         }
     }
 
@@ -142,7 +200,7 @@ public final class SttController {
         });
     }
 
-    /** Transcribes the audio (off the main thread) and sends the text to the server. */
+    /** Transcribes the audio (off the main thread), then sends or queues for review. */
     private static void transcribeAndSendAsync(final byte[] audio) {
         net.minecraft.util.Util.backgroundExecutor().execute(() -> {
             if (!VoskRuntime.isReady()) {
@@ -154,14 +212,44 @@ public final class SttController {
             if (text != null && !text.isBlank()) {
                 final String cleaned = text.trim();
                 LOGGER.info("STT: recognized '{}'", cleaned);
-                // Send the recognized text to the server as a chat message (the companion hears it).
-                final Minecraft mc = Minecraft.getInstance();
-                if (mc.getConnection() != null) {
-                    mc.getConnection().sendChat(cleaned);
+                if (Boolean.TRUE.equals(CompanionConfig.STT_DELAY_SEND.get())) {
+                    // Queue the message for review instead of sending immediately.
+                    pendingMessage = cleaned;
+                    pendingSince = System.currentTimeMillis();
+                    LOGGER.info("STT: previewing message for {}s (hold key to overwrite, tap to cancel)",
+                        CompanionConfig.STT_DELAY_SECONDS.get());
+                } else {
+                    sendToServer(cleaned);
                 }
             } else {
                 LOGGER.debug("STT: nothing recognized");
             }
         });
+    }
+
+    /** Sends the recognized text to the server as a chat message (the companion hears it). */
+    private static void sendToServer(final String message) {
+        final Minecraft mc = Minecraft.getInstance();
+        if (mc.getConnection() != null) {
+            mc.getConnection().sendChat(message);
+        }
+    }
+
+    /**
+     * The message currently pending review (null if nothing is pending). Used by the on-screen
+     * indicator to show the preview + countdown.
+     */
+    public static String getPendingMessage() {
+        return pendingMessage;
+    }
+
+    /** Seconds remaining before the pending message is sent (0 if nothing is pending). */
+    public static int getPendingSecondsRemaining() {
+        if (pendingMessage == null) {
+            return 0;
+        }
+        final long delayMs = Math.max(1, CompanionConfig.STT_DELAY_SECONDS.get()) * 1000L;
+        final long remaining = delayMs - (System.currentTimeMillis() - pendingSince);
+        return (int) Math.max(0, Math.ceil(remaining / 1000.0));
     }
 }

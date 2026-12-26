@@ -46,12 +46,19 @@ public final class SttIndicator {
     private static final class IndicatorLayer implements ForgeLayer {
         @Override
         public void extract(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
-            // Only show while actively capturing mic audio (push-to-talk key held).
-            if (!MicCapture.isCapturing()) {
-                return;
-            }
             final Minecraft mc = Minecraft.getInstance();
             if (mc.player == null || mc.level == null) {
+                return;
+            }
+
+            // Show the pending-review preview (message + countdown) when a message is queued.
+            final String pending = SttController.getPendingMessage();
+            if (pending != null && !pending.isBlank()) {
+                drawPendingPreview(graphics, mc, pending);
+            }
+
+            // The activity bar only shows while actively capturing mic audio (key held).
+            if (!MicCapture.isCapturing()) {
                 return;
             }
 
@@ -84,6 +91,37 @@ public final class SttIndicator {
                     centerX + textWidth / 2 + 3, textY + 10, 0x90000000);
                 graphics.text(mc.font, text, centerX - textWidth / 2, textY, 0xFFFFE0E0);
             }
+        }
+
+        /**
+         * Draws the pending-review preview: the transcribed message with a countdown, plus a hint
+         * that holding the key overwrites it and tapping cancels.
+         */
+        private void drawPendingPreview(final GuiGraphicsExtractor graphics, final Minecraft mc,
+                                        final String pending) {
+            final int centerX = graphics.guiWidth() / 2;
+            final int seconds = SttController.getPendingSecondsRemaining();
+
+            final String messageLine = "\" " + pending + " \"";
+            final String hintLine = "Sending in " + seconds + "s — hold key to redo, tap to cancel";
+
+            final int lineHeight = 10;
+            final int padding = 4;
+            final int boxWidth = Math.max(mc.font.width(messageLine), mc.font.width(hintLine)) + padding * 2;
+            final int boxHeight = lineHeight * 2 + padding * 2;
+            // Position above the XP bar area (same region as the activity bar).
+            final int boxY = graphics.guiHeight() - 22 - ABOVE_XP_OFFSET - boxHeight - 6;
+            final int boxX = centerX - boxWidth / 2;
+
+            // Border, then translucent dark fill.
+            graphics.fill(boxX - 1, boxY - 1, boxX + boxWidth + 1, boxY + boxHeight + 1, 0xC03A4048);
+            graphics.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xC0101418);
+
+            // Message line (bright), then hint line (dimmer, with countdown).
+            graphics.text(mc.font, messageLine, centerX - mc.font.width(messageLine) / 2,
+                boxY + padding, 0xFFFFFF);
+            graphics.text(mc.font, hintLine, centerX - mc.font.width(hintLine) / 2,
+                boxY + padding + lineHeight, 0xFFAAAAAA);
         }
     }
 }

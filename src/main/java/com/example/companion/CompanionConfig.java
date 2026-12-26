@@ -46,6 +46,8 @@ public final class CompanionConfig {
     public static final ForgeConfigSpec.ConfigValue<String> STT_LANGUAGE;
     public static final ForgeConfigSpec.ConfigValue<String> STT_KEY;
     public static final ForgeConfigSpec.ConfigValue<String> STT_MODEL_SIZE;
+    public static final ForgeConfigSpec.ConfigValue<Boolean> STT_DELAY_SEND;
+    public static final ForgeConfigSpec.ConfigValue<Integer> STT_DELAY_SECONDS;
 
     static {
         final ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -126,6 +128,12 @@ public final class CompanionConfig {
             .comment("Model accuracy tier: 'small' (~40MB, fast, default), 'medium' (~130MB, better accuracy), or 'large' (1.5GB+, best accuracy but needs lots of RAM). WARNING: medium/large are much larger and use more memory — only use them if you need better accuracy and have the RAM. Not every language has a medium/large model; those fall back to small.")
             .define("model_size", "small", v -> v instanceof String s
                 && (s.equals("small") || s.equals("medium") || s.equals("large")));
+        STT_DELAY_SEND = builder
+            .comment("When true, a transcribed message is previewed for a short delay before sending, so you can review it. Hold the push-to-talk key again to overwrite it with a new utterance, or tap the key once to cancel. Default true.")
+            .define("delay_send", true);
+        STT_DELAY_SECONDS = builder
+            .comment("How many seconds the message preview is shown before sending (only used when delay_send is true). Default 5.")
+            .defineInRange("delay_seconds", 5, 1, 30);
 
         builder.pop();
         SPEC = builder.build();

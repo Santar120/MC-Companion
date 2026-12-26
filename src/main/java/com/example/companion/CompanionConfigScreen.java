@@ -58,6 +58,8 @@ public final class CompanionConfigScreen extends Screen {
     private EditBox sttLanguageBox;
     private EditBox sttKeyBox;
     private EditBox sttModelSizeBox;
+    private Checkbox sttDelaySendBox;
+    private EditBox sttDelaySecondsBox;
 
     /** Which page is currently shown: 0 = Settings, 1 = Spawn, 2 = Skin, 3 = Voice. */
     private int page = 0;
@@ -207,6 +209,26 @@ public final class CompanionConfigScreen extends Screen {
 
         y = this.row("Model size (small/medium/large)", labelX, y, CompanionConfig.STT_MODEL_SIZE.get(), box -> this.sttModelSizeBox = box, fieldX);
 
+        y = this.section("Review before sending", tableX, y);
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("Preview the message before it's sent. Hold the key to redo it,")
+                .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("or tap the key once to cancel. Default on, 5 seconds.")
+                .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
+        y += 14;
+
+        this.sttDelaySendBox = Checkbox.builder(Component.literal("Enable review before sending"), this.font)
+            .pos(labelX, y)
+            .selected(Boolean.TRUE.equals(CompanionConfig.STT_DELAY_SEND.get()))
+            .build();
+        this.addRenderableWidget(this.sttDelaySendBox);
+        y += ROW_HEIGHT;
+
+        y = this.row("Review delay (sec)", labelX, y,
+            String.valueOf(CompanionConfig.STT_DELAY_SECONDS.get()), box -> this.sttDelaySecondsBox = box, fieldX);
+
         this.addFooterButtons(this.height - 24);
     }
 
@@ -355,6 +377,10 @@ public final class CompanionConfigScreen extends Screen {
                 }
                 // Ignore invalid input; keep the previous value.
             }
+            if (this.sttDelaySendBox != null) {
+                CompanionConfig.STT_DELAY_SEND.set(this.sttDelaySendBox.selected());
+            }
+            setInt(CompanionConfig.STT_DELAY_SECONDS, this.sttDelaySecondsBox, 1, 30);
         }
     }
 
