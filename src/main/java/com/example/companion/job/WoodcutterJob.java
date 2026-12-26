@@ -37,12 +37,27 @@ public final class WoodcutterJob {
     private static final int SCAN_RADIUS = 8;
     /** How far (blocks) the companion must be able to reach a log to chop it. */
     private static final double CHOP_REACH = 5.0;
-    /** Ticks between chopping attempts (so it doesn't spam block updates every tick). */
-    private static final int CHOP_INTERVAL_TICKS = 5;
+    /**
+     * Chopping speed is driven by the tool, like a player: a better axe (or Efficiency enchantment)
+     * chops faster, bare hands are slowest. The chop interval (ticks between chops) is derived from
+     * the tool's mining speed: {@code interval = clamp(CHOP_SPEED_K / speed, MIN, MAX)}. With
+     * CHOP_SPEED_K = 40: bare hands (speed 1) ≈ 40 ticks, wooden axe (2) ≈ 20, stone (4) ≈ 10,
+     * iron (6) ≈ 7, diamond (8) ≈ 5, diamond + Efficiency I (9) ≈ 4.
+     */
+    private static final float CHOP_SPEED_K = 40.0F;
+    /** Fastest allowed chop interval (ticks) — caps how fast even the best tool + enchants chop. */
+    private static final int MIN_CHOP_INTERVAL = 3;
+    /** Slowest allowed chop interval (ticks) — bare hands are slow but not absurdly so. */
+    private static final int MAX_CHOP_INTERVAL = 40;
     /** Wood count at which the companion deposits to a chest (if one is nearby). */
     private static final int DEPOSIT_THRESHOLD = 32;
     /** How far (blocks) to look for a chest to deposit wood into. */
     private static final int CHEST_SCAN_RADIUS = 12;
+
+    /** Cached Holder for the Efficiency enchantment (resolved once from the registry). */
+    private static net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> efficiencyHolder;
+    /** Whether we've tried (and failed) to resolve the Efficiency holder. */
+    private static boolean efficiencyLookupFailed = false;
 
     /** The job's current phase. */
     public enum Phase { CHOPPING, DONE }
@@ -82,18 +97,22 @@ public final class WoodcutterJob {
             return "finished (" + chopped + " logs chopped)";
         }
         ticksSinceChop++;
-        if (ticksSinceChop < CHOP_INTERVAL_TICKS) {
-            return status(chopped);
-        }
-        ticksSinceChop = 0;
 
-        // Find and chop the nearest reachable log.
+        // Find the nearest log first (we need its block state to compute the tool's mining speed).
         final BlockPos logPos = findNearestLog(level, face);
         if (logPos == null) {
             // No trees nearby — deposit what we have, then report (and keep looking each tick).
             depositIfNeeded(level, face);
             return statusNoTrees(chopped);
         }
+
+        // The chop interval depends on the tool: a better axe (or Efficiency) chops faster, bare
+        // hands are slowest — like a player. Compute it from the best axe available for this log.
+        final int interval = chopIntervalFor(level, face, logPos);
+        if (ticksSinceChop < interval) {
+            return status(chopped);
+        }
+        ticksSinceChop = 0;
 
         // Move toward the log if it's out of reach, keeping an eye on it while we walk.
         final Vec3 logCenter = Vec3.atCenterOf(logPos);
@@ -160,6 +179,86 @@ public final class WoodcutterJob {
         brain.setYRot(yaw);
         brain.setYHeadRot(yaw);
         face.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, target);
+    }
+
+    /**
+     * Computes the chop interval (ticks between chops) for the log at {@code pos}, based on the best
+     * axe the companion has (or bare hands). A better axe — or an Efficiency enchantment — chops
+     * faster; bare hands are slowest, like a player. Returns a value clamped to
+     * [{@link #MIN_CHOP_INTERVAL}, {@link #MAX_CHOP_INTERVAL}].
+     */
+    private static int chopIntervalFor(final ServerLevel level, final Mannequin face, final BlockPos pos) {
+        final BlockState state = level.getBlockState(pos);
+        final float speed = miningSpeedFor(level, face, state);
+        final int interval = Math.round(CHOP_SPEED_K / Math.max(1.0F, speed));
+        return Math.max(MIN_CHOP_INTERVAL, Math.min(MAX_CHOP_INTERVAL, interval));
+    }
+
+    /**
+     * The effective mining speed the companion has against the given block: the best axe's destroy
+     * speed (or 1.0 for bare hands) plus any Efficiency enchantment level. Mirrors the player's
+     * mining-speed calculation closely enough to give the right relative feel.
+     */
+    private static float miningSpeedFor(final ServerLevel level, final Mannequin face, final BlockState state) {
+        // Best axe in the inventory by destroy speed against this block (bare hands = 1.0).
+        float best = 1.0F;
+        ItemStack bestStack = null;
+        for (int slot = 0; slot < CompanionInventory.SIZE; slot++) {
+            final ItemStack stack = CompanionInventory.getItem(face, slot);
+            if (stack.isEmpty() || !isAxe(stack)) {
+                continue;
+            }
+            final float speed = stack.getItem().getDestroySpeed(stack, state);
+            if (speed > best) {
+                best = speed;
+                bestStack = stack;
+            }
+        }
+        // Add the Efficiency enchantment level from the best axe (each level speeds up mining).
+        if (bestStack != null) {
+            best += efficiencyLevel(level, bestStack);
+        }
+        return best;
+    }
+
+    /** Whether an item stack is an axe. */
+    private static boolean isAxe(final ItemStack stack) {
+        return stack.getItem().toString().contains("_axe");
+    }
+
+    /**
+     * The Efficiency enchantment level on the stack (0 if none / unresolvable). Resolves the
+     * Efficiency holder from the enchantment registry (cached after the first lookup).
+     */
+    private static int efficiencyLevel(final ServerLevel level, final ItemStack stack) {
+        final net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> holder =
+            efficiencyHolder(level);
+        if (holder == null) {
+            return 0;
+        }
+        try {
+            return stack.getEnchantments().getLevel(holder);
+        } catch (final Throwable t) {
+            return 0;
+        }
+    }
+
+    /** Resolves (and caches) the Efficiency enchantment holder from the registry, or null. */
+    private static net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> efficiencyHolder(
+            final ServerLevel level) {
+        if (efficiencyHolder != null || efficiencyLookupFailed) {
+            return efficiencyHolder;
+        }
+        try {
+            efficiencyHolder = level.registryAccess()
+                .lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                .get(net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY)
+                .orElse(null);
+            return efficiencyHolder;
+        } catch (final Throwable t) {
+            efficiencyLookupFailed = true;
+            return null;
+        }
     }
 
     /**
