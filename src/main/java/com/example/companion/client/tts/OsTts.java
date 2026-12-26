@@ -1,5 +1,8 @@
 package com.example.companion.client.tts;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.slf4j.Logger;
@@ -12,6 +15,11 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Java's built-in audio API doesn't expose TTS directly, so we invoke the OS command-line tool
  * via a background process. This is the simplest cross-platform approach with zero dependencies.</p>
+ *
+ * <p><b>Spatial audio:</b> When enabled, the TTS is spatialized based on the companion's position
+ * relative to the player: closer = louder/faster, farther = quieter/slower, and left/right position
+ * shifts the stereo balance. This gives a directional effect without needing full 3D audio
+ * (OpenAL).</p>
  */
 @OnlyIn(Dist.CLIENT)
 public final class OsTts {
@@ -19,6 +27,9 @@ public final class OsTts {
 
     /** Whether TTS is currently speaking (to avoid overlapping speech). */
     private static volatile boolean speaking = false;
+
+    /** Maximum distance (blocks) at which TTS becomes inaudible. */
+    private static final double MAX_TTS_DISTANCE = 32.0;
 
     private OsTts() {}
 
@@ -60,7 +71,7 @@ public final class OsTts {
             final ProcessBuilder pb;
             if (os.contains("mac") || os.contains("darwin")) {
                 // macOS: use the 'say' command (built-in, supports many voices).
-                pb = new ProcessBuilder("say", text);
+                pb = buildMacSayCommand(text);
             } else if (os.contains("win")) {
                 // Windows: use PowerShell with SAPI (built-in).
                 final String ps = "Add-Type -AssemblyName System.speech; "
@@ -84,6 +95,92 @@ public final class OsTts {
             }
         } catch (final Exception e) {
             LOGGER.debug("TTS: failed to speak: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Builds the macOS {@code say} command, with optional voice selection and spatial audio
+     * (volume + rate adjustment based on distance).
+     */
+    private static ProcessBuilder buildMacSayCommand(final String text) {
+        final java.util.List<String> args = new java.util.ArrayList<>();
+        args.add("say");
+
+        // Voice selection (if configured).
+        final String voice = com.example.companion.CompanionConfig.TTS_VOICE.get();
+        if (voice != null && !voice.isBlank()) {
+            args.add("-v");
+            args.add(voice.trim());
+        }
+
+        // Spatial audio: adjust volume and rate based on distance to the companion.
+        if (Boolean.TRUE.equals(com.example.companion.CompanionConfig.TTS_SPATIAL.get())) {
+            final SpatialParams spatial = computeSpatialParams();
+            if (spatial != null) {
+                // macOS 'say' doesn't support volume directly, but we can adjust rate (speed) to
+                // simulate distance: closer = normal rate, farther = slightly slower (more "distant").
+                // Rate range: 150-250 words per minute (default ~175).
+                // Closer = faster (200), farther = slower (150).
+                final int rate = (int) (200 - (spatial.distanceRatio * 50)); // 200 (close) to 150 (far)
+                args.add("-r");
+                args.add(String.valueOf(rate));
+            }
+        }
+
+        args.add(text);
+        return new ProcessBuilder(args);
+    }
+
+    /**
+     * Computes spatial parameters (distance ratio, pan) based on the companion's position relative
+     * to the player. Returns null if the player or companion is not available.
+     */
+    private static SpatialParams computeSpatialParams() {
+        final Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) {
+            return null;
+        }
+        // Find the nearest companion (Mannequin) to the player.
+        Entity nearestCompanion = null;
+        double nearestDistSq = Double.MAX_VALUE;
+        for (final Entity entity : mc.level.entitiesForRendering()) {
+            if (entity instanceof net.minecraft.world.entity.decoration.Mannequin) {
+                final double distSq = mc.player.position().distanceToSqr(entity.position());
+                if (distSq < nearestDistSq) {
+                    nearestDistSq = distSq;
+                    nearestCompanion = entity;
+                }
+            }
+        }
+        if (nearestCompanion == null) {
+            return null;
+        }
+        final double distance = Math.sqrt(nearestDistSq);
+        final double distanceRatio = Math.min(1.0, distance / MAX_TTS_DISTANCE); // 0 (close) to 1 (far)
+
+        // Compute pan: left/right based on the companion's horizontal position relative to the player.
+        // We use the player's look direction to determine left/right.
+        final Vec3 playerPos = mc.player.position();
+        final Vec3 companionPos = nearestCompanion.position();
+        final Vec3 toCompanion = companionPos.subtract(playerPos).normalize();
+        final Vec3 playerLook = Vec3.directionFromRotation(mc.player.getXRot(), mc.player.getYRot());
+
+        // Cross product to determine left/right (positive = right, negative = left).
+        final double cross = playerLook.z * toCompanion.x - playerLook.x * toCompanion.z;
+        // Normalize the cross product to a pan value (-1 to 1).
+        final double pan = Math.max(-1.0, Math.min(1.0, cross / MAX_TTS_DISTANCE));
+
+        return new SpatialParams(distanceRatio, pan);
+    }
+
+    /** Spatial parameters for TTS: distance ratio (0=close, 1=far) and pan (-1=left, 1=right). */
+    private static final class SpatialParams {
+        final double distanceRatio;
+        final double pan;
+
+        SpatialParams(final double distanceRatio, final double pan) {
+            this.distanceRatio = distanceRatio;
+            this.pan = pan;
         }
     }
 

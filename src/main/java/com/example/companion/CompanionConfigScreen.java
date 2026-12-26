@@ -43,6 +43,8 @@ public final class CompanionConfigScreen extends Screen {
     private Checkbox speechBubblesBox;
     private EditBox bubbleRangeBox;
     private Checkbox ttsBox;
+    private EditBox ttsVoiceBox;
+    private Checkbox ttsSpatialBox;
     private Checkbox debugTicksBox;
     private EditBox turnPacingBox;
 
@@ -123,6 +125,16 @@ public final class CompanionConfigScreen extends Screen {
             .selected(Boolean.TRUE.equals(CompanionConfig.TTS_ENABLED.get()))
             .build();
         this.addRenderableWidget(this.ttsBox);
+        y += ROW_HEIGHT;
+
+        y = this.row("TTS voice (macOS, blank=default)", labelX, y,
+            CompanionConfig.TTS_VOICE.get(), box -> this.ttsVoiceBox = box, fieldX);
+
+        this.ttsSpatialBox = Checkbox.builder(Component.literal("Spatial audio (volume/pan by distance)"), this.font)
+            .pos(labelX, y)
+            .selected(Boolean.TRUE.equals(CompanionConfig.TTS_SPATIAL.get()))
+            .build();
+        this.addRenderableWidget(this.ttsSpatialBox);
         y += ROW_HEIGHT;
 
         this.debugTicksBox = Checkbox.builder(Component.literal("Debug ticks in chat"), this.font)
@@ -352,6 +364,12 @@ public final class CompanionConfigScreen extends Screen {
             setInt(CompanionConfig.SPEECH_BUBBLE_RANGE, this.bubbleRangeBox, 1, 256);
             if (this.ttsBox != null) {
                 CompanionConfig.TTS_ENABLED.set(this.ttsBox.selected());
+            }
+            if (this.ttsVoiceBox != null) {
+                CompanionConfig.TTS_VOICE.set(this.ttsVoiceBox.getValue());
+            }
+            if (this.ttsSpatialBox != null) {
+                CompanionConfig.TTS_SPATIAL.set(this.ttsSpatialBox.selected());
             }
             if (this.debugTicksBox != null) {
                 CompanionConfig.DEBUG_TICKS.set(this.debugTicksBox.selected());

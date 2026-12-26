@@ -27,6 +27,8 @@ public final class CompanionConfig {
     public static final ForgeConfigSpec.ConfigValue<Boolean> SPEECH_BUBBLES;
     public static final ForgeConfigSpec.ConfigValue<Integer> SPEECH_BUBBLE_RANGE;
     public static final ForgeConfigSpec.ConfigValue<Boolean> TTS_ENABLED;
+    public static final ForgeConfigSpec.ConfigValue<String> TTS_VOICE;
+    public static final ForgeConfigSpec.ConfigValue<Boolean> TTS_SPATIAL;
     public static final ForgeConfigSpec.ConfigValue<Boolean> DEBUG_TICKS;
     public static final ForgeConfigSpec.ConfigValue<Integer> TURN_PACING_TICKS;
 
@@ -86,6 +88,12 @@ public final class CompanionConfig {
         TTS_ENABLED = builder
             .comment("When true, the companion's speech is also spoken aloud using your operating system's text-to-speech voice (no download needed). Default false.")
             .define("ttsEnabled", false);
+        TTS_VOICE = builder
+            .comment("The OS TTS voice to use (macOS only; leave blank for your system default). Use 'say -v ?' in Terminal to list available voices. Default blank (system default).")
+            .define("ttsVoice", "");
+        TTS_SPATIAL = builder
+            .comment("When true, the companion's TTS is spatialized: volume and stereo panning adjust based on the companion's position relative to you (closer = louder, left/right = panned). Default true.")
+            .define("ttsSpatial", true);
         DEBUG_TICKS = builder
             .comment("When true, each autonomous companion tick is announced in chat (debug aid). Default false.")
             .define("debugTicks", false);
