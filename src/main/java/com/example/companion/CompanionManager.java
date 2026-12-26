@@ -45,7 +45,7 @@ public final class CompanionManager {
     /** Counter for the periodic companion-restore scan (avoids scanning every tick). */
     private static int restoreScanCounter = 0;
     /** How often (ticks) to scan for companions to restore from memory. */
-    private static final int RESTORE_SCAN_INTERVAL = 20;
+    private static final int RESTORE_SCAN_INTERVAL = 5;
 
     /** Counter for the periodic LoadSkin re-send after world start (covers resume). */
     private static int skinResendTicks = 0;
@@ -153,11 +153,14 @@ public final class CompanionManager {
         // world reload, when the in-memory state map is empty but the entities loaded back).
         restoreCompanionsFromMemory(server);
 
-        // For a short window after world start, periodically re-send LoadSkin for world companions
-        // (covers resume, where the first attempt may run before entities/client are ready).
+        // For a short window after world start, re-send LoadSkin for world companions (covers resume,
+        // where the first attempt may run before entities/client are ready). Fire every tick for the
+        // first ~10 ticks (to catch the client as soon as it's ready, shrinking the default-skin
+        // flash), then every 20 ticks for the rest of the window.
         if (skinResendTicks < SKIN_RESEND_WINDOW_TICKS) {
             skinResendTicks++;
-            if (skinResendTicks % 20 == 0) { // every second
+            final boolean sendNow = skinResendTicks <= 10 || skinResendTicks % 20 == 0;
+            if (sendNow) {
                 for (final ServerLevel level : server.getAllLevels()) {
                     for (final net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
                         if (entity instanceof Mannequin mannequin
