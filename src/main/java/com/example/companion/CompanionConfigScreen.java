@@ -69,7 +69,7 @@ public final class CompanionConfigScreen extends Screen {
     private Checkbox sttEnabledBox;
     private EditBox sttLanguageBox;
     private EditBox sttKeyBox;
-    private EditBox sttModelSizeBox;
+    private Button sttModelSizeButton;
     private Checkbox sttDelaySendBox;
     private EditBox sttDelaySecondsBox;
 
@@ -255,7 +255,18 @@ public final class CompanionConfigScreen extends Screen {
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 14;
 
-        y = this.row("Model size (small/medium/large)", labelX, y, CompanionConfig.STT_MODEL_SIZE.get(), box -> this.sttModelSizeBox = box, fieldX);
+        // Model size: a cycling toggle button (small -> medium -> large -> small) instead of a text box.
+        y = this.row("Model size", labelX, y, "", box -> {}, fieldX); // label only
+        this.sttModelSizeButton = Button.builder(modelSizeButtonLabel(), button -> {
+                // Cycle to the next tier and save immediately.
+                final String next = nextModelSize(CompanionConfig.STT_MODEL_SIZE.get());
+                CompanionConfig.STT_MODEL_SIZE.set(next);
+                button.setMessage(modelSizeButtonLabel());
+            })
+            .bounds(fieldX, y - 3, fieldWidth, 18)
+            .build();
+        this.addRenderableWidget(this.sttModelSizeButton);
+        y += ROW_HEIGHT;
 
         y = this.section("Review before sending", tableX, y);
         this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
@@ -488,13 +499,7 @@ public final class CompanionConfigScreen extends Screen {
             if (this.sttKeyBox != null) {
                 CompanionConfig.STT_KEY.set(this.sttKeyBox.getValue());
             }
-            if (this.sttModelSizeBox != null) {
-                final String size = this.sttModelSizeBox.getValue().trim().toLowerCase();
-                if (size.equals("small") || size.equals("medium") || size.equals("large")) {
-                    CompanionConfig.STT_MODEL_SIZE.set(size);
-                }
-                // Ignore invalid input; keep the previous value.
-            }
+            // Note: the model-size toggle button saves immediately on click, so nothing to save here.
             if (this.sttDelaySendBox != null) {
                 CompanionConfig.STT_DELAY_SEND.set(this.sttDelaySendBox.selected());
             }
@@ -515,6 +520,25 @@ public final class CompanionConfigScreen extends Screen {
             // Ignore — the prefetch is best-effort; it'll retry on the next key press / launch.
         }
         this.minecraft.gui.setScreen(this.parent);
+    }
+
+    /** The label for the model-size toggle button (shows the current tier). */
+    private Component modelSizeButtonLabel() {
+        final String size = CompanionConfig.STT_MODEL_SIZE.get();
+        return Component.literal("Model: " + (size == null ? "small" : size));
+    }
+
+    /** Cycles the model size to the next tier: small -> medium -> large -> small. */
+    private static String nextModelSize(final String current) {
+        if (current == null) {
+            return "medium";
+        }
+        return switch (current.toLowerCase()) {
+            case "small" -> "medium";
+            case "medium" -> "large";
+            case "large" -> "small";
+            default -> "medium";
+        };
     }
 
     /** Parses the box as an int in [min, max]; keeps the previous value if the input is invalid. */
