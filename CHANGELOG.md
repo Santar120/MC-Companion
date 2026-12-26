@@ -16,6 +16,10 @@ All notable changes to this project will be documented in this file.
   block instantly vanishing. Chopping speed now depends on the tool, like a player: a diamond axe is
   much faster than a wooden one, an Efficiency-enchanted axe is faster still, and bare hands are the
   slowest.
+- **Progressive wood-chopping animation** — the woodcutter now mines logs *progressively* like a
+  player: the block shows cracking stages over time (instead of instantly vanishing), and bare hands
+  are genuinely slow (~3s per log) while good tools are fast. It swings its arm while mining and plays
+  the break effects when the log finally gives way.
 - **General item pickup** — the companion picks up dropped items near it (tools, wood, mob drops,
   food) into its inventory, like a player. This is how you give it items: just drop them at its feet
   (e.g. throw it an axe and it'll grab it).

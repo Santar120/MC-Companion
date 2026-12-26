@@ -38,17 +38,19 @@ public final class WoodcutterJob {
     /** How far (blocks) the companion must be able to reach a log to chop it. */
     private static final double CHOP_REACH = 5.0;
     /**
-     * Chopping speed is driven by the tool, like a player: a better axe (or Efficiency enchantment)
-     * chops faster, bare hands are slowest. The chop interval (ticks between chops) is derived from
-     * the tool's mining speed: {@code interval = clamp(CHOP_SPEED_K / speed, MIN, MAX)}. With
-     * CHOP_SPEED_K = 40: bare hands (speed 1) ≈ 40 ticks, wooden axe (2) ≈ 20, stone (4) ≈ 10,
-     * iron (6) ≈ 7, diamond (8) ≈ 5, diamond + Efficiency I (9) ≈ 4.
+     * Mining is progressive (like a player): the block shows crack stages over time before it breaks,
+     * and the time it takes depends on the tool. The total mining time (ticks) is
+     * {@code clamp(MINE_BASE_TICKS / miningSpeed, MIN, MAX)}. With MINE_BASE_TICKS = 60: bare hands
+     * (speed 1) ≈ 60 ticks (~3s, slow), wooden axe (2) ≈ 30, stone (4) ≈ 15, iron (6) ≈ 10,
+     * diamond (8) ≈ 8, diamond + Efficiency I (9) ≈ 7.
      */
-    private static final float CHOP_SPEED_K = 40.0F;
-    /** Fastest allowed chop interval (ticks) — caps how fast even the best tool + enchants chop. */
-    private static final int MIN_CHOP_INTERVAL = 3;
-    /** Slowest allowed chop interval (ticks) — bare hands are slow but not absurdly so. */
-    private static final int MAX_CHOP_INTERVAL = 40;
+    private static final float MINE_BASE_TICKS = 60.0F;
+    /** Fastest allowed mining time (ticks). */
+    private static final int MIN_MINE_TICKS = 5;
+    /** Slowest allowed mining time (ticks) — bare hands are slow but not absurdly so. */
+    private static final int MAX_MINE_TICKS = 60;
+    /** How often (ticks) the companion swings its arm while mining (for the animation). */
+    private static final int SWING_INTERVAL = 8;
     /** Wood count at which the companion deposits to a chest (if one is nearby). */
     private static final int DEPOSIT_THRESHOLD = 32;
     /** How far (blocks) to look for a chest to deposit wood into. */
@@ -60,8 +62,12 @@ public final class WoodcutterJob {
     private Phase phase = Phase.CHOPPING;
     /** Logs chopped this session. */
     private int chopped = 0;
-    /** Ticks since the last chop attempt. */
-    private int ticksSinceChop = 0;
+    /** The block currently being mined (progressively), or null if not mining. */
+    private BlockPos miningTarget = null;
+    /** Mining progress on the current target (0.0 to 1.0; breaks at 1.0). */
+    private float miningProgress = 0.0F;
+    /** Ticks since the last arm swing while mining (for the swing animation). */
+    private int ticksSinceSwing = 0;
     /** Whether a chest was found for depositing. */
     private BlockPos chestPos;
     private boolean chestSearched = false;
@@ -75,7 +81,9 @@ public final class WoodcutterJob {
     public String start(final ServerLevel level, final Mannequin face) {
         phase = Phase.CHOPPING;
         chopped = 0;
-        ticksSinceChop = 0;
+        miningTarget = null;
+        miningProgress = 0.0F;
+        ticksSinceSwing = 0;
         chestPos = null;
         chestSearched = false;
         LOGGER.info("Woodcutter job started at {}", face.blockPosition().toShortString());
@@ -91,41 +99,114 @@ public final class WoodcutterJob {
         if (phase == Phase.DONE) {
             return "finished (" + chopped + " logs chopped)";
         }
-        ticksSinceChop++;
 
-        // Find the nearest log first (we need its block state to compute the tool's mining speed).
+        // Find the nearest log (we need its block state to compute the tool's mining speed).
         final BlockPos logPos = findNearestLog(level, face);
         if (logPos == null) {
-            // No trees nearby — deposit what we have, then report (and keep looking each tick).
+            // No trees nearby — clear any mining progress and report (keep looking each tick).
+            clearMiningProgress(level);
             depositIfNeeded(level, face);
             return statusNoTrees(chopped);
         }
 
-        // The chop interval depends on the tool: a better axe (or Efficiency) chops faster, bare
-        // hands are slowest — like a player. Compute it from the best axe available for this log.
-        final int interval = chopIntervalFor(level, face, logPos);
-        if (ticksSinceChop < interval) {
-            return status(chopped);
-        }
-        ticksSinceChop = 0;
-
         // Move toward the log if it's out of reach, keeping an eye on it while we walk.
         final Vec3 logCenter = Vec3.atCenterOf(logPos);
         if (face.position().distanceTo(logCenter) > CHOP_REACH) {
+            clearMiningProgress(level); // Not in reach — stop mining the old target.
             if (brain.getNavigation().isDone() || brain.getNavigation().getPath() == null) {
                 brain.getNavigation().moveTo(logCenter.x, logCenter.y, logCenter.z, 1.0);
             }
-            // Look at the log we're heading toward (so it faces the tree while walking).
             aimAt(brain, face, logCenter);
             return "walking to a tree (" + chopped + " chopped)";
         }
 
-        // In reach: face the log, swing the axe, and chop it.
+        // In reach: face the log and mine it progressively (crack animation), like a player.
         aimAt(brain, face, logCenter);
-        chopLog(level, face, logPos);
-        chopped++;
-        depositIfNeeded(level, face);
-        return status(chopped);
+
+        // If we switched to a different block, reset the mining progress.
+        if (miningTarget == null || !miningTarget.equals(logPos)) {
+            clearMiningProgress(level);
+            miningTarget = logPos;
+            miningProgress = 0.0F;
+        }
+
+        // Advance the mining progress based on the tool's speed (bare hands slow, good tools fast).
+        final int mineTicks = mineTicksFor(level, face, logPos);
+        miningProgress += 1.0F / mineTicks;
+
+        // Swing the arm periodically while mining (the chopping animation).
+        ticksSinceSwing++;
+        if (ticksSinceSwing >= SWING_INTERVAL) {
+            ticksSinceSwing = 0;
+            face.swing(net.minecraft.world.InteractionHand.MAIN_HAND,
+                net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
+        }
+
+        // Show the progressive crack stages on the block (0-9), like a player mining. The crack packet
+        // is only rendered for the player whose id matches, so we use the nearest player's id (the
+        // companion is the one mining, but the cracks need to be visible to the watching player).
+        final int viewerId = nearestPlayerId(level, face);
+        final int crackStage = Math.min(9, (int) (miningProgress * 10.0F));
+        if (viewerId >= 0) {
+            level.destroyBlockProgress(viewerId, logPos, crackStage);
+        }
+
+        // Mining complete — break the block and collect the wood.
+        if (miningProgress >= 1.0F) {
+            clearCracks(level, logPos); // clear the cracks for all players
+            chopLog(level, face, logPos);
+            chopped++;
+            miningTarget = null;
+            miningProgress = 0.0F;
+            depositIfNeeded(level, face);
+            return status(chopped);
+        }
+        return "mining a tree (" + chopped + " chopped, " + Math.round(miningProgress * 100) + "%)";
+    }
+
+    /** Clears any in-progress mining cracks on the current target (for all players). */
+    private void clearMiningProgress(final ServerLevel level) {
+        if (miningTarget != null) {
+            clearCracks(level, miningTarget);
+            miningTarget = null;
+            miningProgress = 0.0F;
+        }
+    }
+
+    /** Clears the mining crack animation on a block for all online players. */
+    private static void clearCracks(final ServerLevel level, final BlockPos pos) {
+        final net.minecraft.server.MinecraftServer server = level.getServer();
+        if (server == null) {
+            return;
+        }
+        for (final net.minecraft.server.level.ServerPlayer player : server.getPlayerList().getPlayers()) {
+            level.destroyBlockProgress(player.getId(), pos, -1);
+        }
+    }
+
+    /**
+     * The network id of the nearest living player to the face, or -1 if there are no players. Used so
+     * the mining crack animation is rendered for a watching player (the crack packet is only shown to
+     * the player whose id matches).
+     */
+    private static int nearestPlayerId(final ServerLevel level, final Mannequin face) {
+        final net.minecraft.server.MinecraftServer server = level.getServer();
+        if (server == null || face == null) {
+            return -1;
+        }
+        net.minecraft.server.level.ServerPlayer nearest = null;
+        double bestDistSqr = Double.MAX_VALUE;
+        for (final net.minecraft.server.level.ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (!player.isAlive()) {
+                continue;
+            }
+            final double d = player.position().distanceToSqr(face.position());
+            if (d < bestDistSqr) {
+                bestDistSqr = d;
+                nearest = player;
+            }
+        }
+        return nearest != null ? nearest.getId() : -1;
     }
 
     /** Finds the nearest log block within {@link #SCAN_RADIUS} of the companion, or null. */
@@ -177,17 +258,17 @@ public final class WoodcutterJob {
     }
 
     /**
-     * Computes the chop interval (ticks between chops) for the log at {@code pos}, based on the best
-     * axe the companion has (or bare hands). A better axe — or an Efficiency enchantment — chops
-     * faster; bare hands are slowest, like a player. Returns a value clamped to
-     * [{@link #MIN_CHOP_INTERVAL}, {@link #MAX_CHOP_INTERVAL}].
+     * Computes how many ticks it takes to mine the log at {@code pos}, based on the best axe the
+     * companion has (or bare hands). A better axe — or an Efficiency enchantment — mines faster;
+     * bare hands are slowest, like a player. Returns a value clamped to
+     * [{@link #MIN_MINE_TICKS}, {@link #MAX_MINE_TICKS}].
      */
-    private static int chopIntervalFor(final ServerLevel level, final Mannequin face, final BlockPos pos) {
+    private static int mineTicksFor(final ServerLevel level, final Mannequin face, final BlockPos pos) {
         final BlockState state = level.getBlockState(pos);
         // Best axe's destroy speed against this log + Efficiency (bare hands = 1.0).
         final float speed = ToolSpeed.miningSpeed(face, state, level, "_axe");
-        final int interval = Math.round(CHOP_SPEED_K / Math.max(1.0F, speed));
-        return Math.max(MIN_CHOP_INTERVAL, Math.min(MAX_CHOP_INTERVAL, interval));
+        final int ticks = Math.round(MINE_BASE_TICKS / Math.max(1.0F, speed));
+        return Math.max(MIN_MINE_TICKS, Math.min(MAX_MINE_TICKS, ticks));
     }
 
     /**
