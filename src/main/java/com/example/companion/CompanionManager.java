@@ -52,6 +52,11 @@ public final class CompanionManager {
     /** How long (ticks) after world start to keep re-sending LoadSkin for world companions. */
     private static final int SKIN_RESEND_WINDOW_TICKS = 100;
 
+    /** Counter for periodically persisting each companion's position (so it can be found on reload). */
+    private static int positionSaveCounter = 0;
+    /** How often (ticks) to save each companion's position to memory (~every 10 seconds). */
+    private static final int POSITION_SAVE_INTERVAL = 200;
+
     /**
      * The registered entity type for the CompanionMob "brain" entity. Registered via
      * DeferredRegister so it happens at the RegisterEvent (when the entity_type registry is still
@@ -179,6 +184,8 @@ public final class CompanionManager {
         final Integer pacingCfg = CompanionConfig.TURN_PACING_TICKS.get();
         final int pacing = pacingCfg != null && pacingCfg > 0 ? pacingCfg : 40;
 
+        positionSaveCounter++;
+
         for (final Map.Entry<UUID, CompanionState> entry : STATES.entrySet()) {
             final CompanionState state = entry.getValue();
 
@@ -191,6 +198,14 @@ public final class CompanionManager {
             // force-loaded around him at all times (following him as he moves), so he's "his own
             // entity" — he can exist/work/travel without the player being nearby. Not job-based.
             PersonalChunkLoader.tick(companion, state);
+
+            // Persist the companion's position periodically, so on world re-entry we know where to
+            // force-load his chunk (even if the player is far away). Without this, a companion that
+            // moved away from its spawn point wouldn't be found on reload -> a duplicate would spawn.
+            if (positionSaveCounter % POSITION_SAVE_INTERVAL == 0) {
+                CompanionMemory.savePosition(server, entry.getKey(),
+                    companion.getX(), companion.getY(), companion.getZ());
+            }
 
             // General item pickup: the companion picks up dropped items near it (tools, wood, drops,
             // food) into its inventory — like a player. This is how the player gives it items (e.g.
@@ -403,6 +418,7 @@ public final class CompanionManager {
      * auto-spawning a duplicate on resume (the saved companion is restored by the periodic scan).
      */
     private static boolean worldHasCompanion(final MinecraftServer server) {
+        // First: is a companion entity currently loaded in the world?
         for (final ServerLevel level : server.getAllLevels()) {
             for (final net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
                 if (entity instanceof Mannequin mannequin && hasCompanionMemory(server, mannequin.getUUID())) {
@@ -410,7 +426,10 @@ public final class CompanionManager {
                 }
             }
         }
-        return false;
+        // Also: does any companion MEMORY exist for this world? If so, a companion is expected (it's
+        // being force-loaded/restored) — don't auto-spawn a duplicate even if its chunk hasn't loaded
+        // yet. This prevents the duplicate-spawn bug when the player logs in far from the companion.
+        return !CompanionMemory.listCompanionUuids(server).isEmpty();
     }
 
     /** Whether a companion memory directory exists for the given UUID. */
@@ -571,6 +590,45 @@ public final class CompanionManager {
         // Reset the skin re-send counter so the periodic re-send runs for a short window after start
         // (covers resume, where the first attempt may run before entities/client are ready).
         skinResendTicks = 0;
+        // Force-load a chunk around each known companion's last-known position, so the companion is
+        // loaded and restored even when the player is far away. Without this, a companion that moved
+        // away from its spawn point wouldn't be in a loaded chunk on reload -> not found -> a
+        // duplicate would auto-spawn. (The personal chunk loader then keeps its chunks loaded.)
+        forceLoadCompanionChunks(event.getServer());
+    }
+
+    /**
+     * Force-loads a small chunk area around each companion's last-saved position (or spawn point), so
+     * the companion entity loads and gets restored by the periodic scan — even when the player logs in
+     * far away. This prevents the duplicate-spawn bug where a far-away companion wasn't found.
+     */
+    private static void forceLoadCompanionChunks(final MinecraftServer server) {
+        if (server == null) {
+            return;
+        }
+        for (final UUID uuid : CompanionMemory.listCompanionUuids(server)) {
+            // Prefer the last-saved position; fall back to the saved spawn point (bed).
+            double x, y, z;
+            final double[] pos = CompanionMemory.loadPosition(server, uuid);
+            if (pos != null) {
+                x = pos[0]; y = pos[1]; z = pos[2];
+            } else {
+                final int[] spawn = CompanionMemory.loadSpawnPoint(server, uuid);
+                if (spawn == null) {
+                    continue; // No position info — can't force-load; skip.
+                }
+                x = spawn[0]; y = spawn[1]; z = spawn[2];
+            }
+            // Force-load a 3x3-chunk area around the position (radius 1) so the companion loads.
+            final net.minecraft.world.level.ChunkPos chunkPos =
+                net.minecraft.world.level.ChunkPos.containing(net.minecraft.core.BlockPos.containing(x, y, z));
+            for (final ServerLevel level : server.getAllLevels()) {
+                level.getChunkSource().addTicketWithRadius(
+                    net.minecraft.server.level.TicketType.FORCED, chunkPos, 1);
+            }
+            LOGGER.info("Force-loaded chunks around companion {} at {} to restore it on world start",
+                uuid, chunkPos);
+        }
     }
 
     /** Stops the local skin server when the server shuts down (so it doesn't linger). */
@@ -722,6 +780,10 @@ public final class CompanionManager {
                 newState.append(msg);
             }
             STATES.put(uuid, newState);
+            // Save the respawn position immediately, so on world re-entry we know where to
+            // force-load his chunk (even if the player quits before the periodic save runs).
+            CompanionMemory.savePosition(server, uuid,
+                safePos.getX() + 0.5, safePos.getY(), safePos.getZ() + 0.5);
             LOGGER.info("Companion {} respawned at {} with memories intact", uuid, safePos.toShortString());
         }
     }

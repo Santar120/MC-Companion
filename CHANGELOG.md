@@ -42,6 +42,11 @@ All notable changes to this project will be documented in this file.
   on** (not tied to jobs/roles) and **follows him as he moves**, so he's "his own entity": his chunks
   stay loaded whether he's working, idle, or traveling, even when you're far away. (Replaces the old
   job-based chunk loading.)
+- **Fixed duplicate-spawn on world re-entry** — when the companion was far away (e.g. respawned at its
+  bed after dying) and you logged in elsewhere, a second companion could spawn because the first wasn't
+  in a loaded chunk. Now the companion's position is persisted, his chunk is force-loaded on world
+  start so he's found and restored, and auto-spawn won't create a duplicate when a companion already
+  exists in this world.
 - **TTS queue** — speech messages now play one at a time in order instead of overlapping, so the
   companion's voice is clean even when several messages arrive quickly.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and

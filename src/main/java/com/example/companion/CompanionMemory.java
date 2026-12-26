@@ -86,6 +86,34 @@ public final class CompanionMemory {
         return server.getWorldPath(COMPANION_DIR).resolve(uuid.toString());
     }
 
+    /**
+     * Lists the UUIDs of all companions that have memory in this world (each has a subdirectory under
+     * the companion memory dir). Used on world start to force-load each companion's chunk so it can be
+     * found/restored even when the player is far away.
+     */
+    public static List<UUID> listCompanionUuids(final MinecraftServer server) {
+        final List<UUID> uuids = new ArrayList<>();
+        if (server == null) {
+            return uuids;
+        }
+        final Path dir = server.getWorldPath(COMPANION_DIR);
+        if (!Files.isDirectory(dir)) {
+            return uuids;
+        }
+        try (final var stream = Files.list(dir)) {
+            stream.filter(Files::isDirectory).forEach(p -> {
+                try {
+                    uuids.add(UUID.fromString(p.getFileName().toString()));
+                } catch (final IllegalArgumentException ignored) {
+                    // Not a UUID directory — skip.
+                }
+            });
+        } catch (final java.io.IOException e) {
+            // Ignore — no companions found.
+        }
+        return uuids;
+    }
+
     /** Loads the conversation history for a companion (empty if none saved). */
     public static List<Entry> loadSession(final MinecraftServer server, final UUID uuid) {
         final List<Entry> messages = new ArrayList<>();
@@ -161,6 +189,36 @@ public final class CompanionMemory {
         }
         root.addProperty("job", jobId == null ? "" : jobId);
         writeMemoryRoot(server, uuid, root);
+    }
+
+    /**
+     * Saves the companion's current position (so it can be found/force-loaded on world re-entry, even
+     * if the player is far away and the companion's chunk would otherwise be unloaded).
+     */
+    public static void savePosition(final MinecraftServer server, final UUID uuid,
+                                    final double x, final double y, final double z) {
+        final JsonObject root = loadMemoryRoot(server, uuid);
+        if (root == null) {
+            return;
+        }
+        final JsonObject pos = new JsonObject();
+        pos.addProperty("x", x);
+        pos.addProperty("y", y);
+        pos.addProperty("z", z);
+        root.add("position", pos);
+        writeMemoryRoot(server, uuid, root);
+    }
+
+    /** Loads the companion's last-saved position, or null if none saved. */
+    public static double[] loadPosition(final MinecraftServer server, final UUID uuid) {
+        final JsonObject root = loadMemoryRoot(server, uuid);
+        if (root == null || !root.has("position") || !root.get("position").isJsonObject()) {
+            return null;
+        }
+        final JsonObject pos = root.getAsJsonObject("position");
+        return new double[]{
+            pos.get("x").getAsDouble(), pos.get("y").getAsDouble(), pos.get("z").getAsDouble()
+        };
     }
 
     /** Loads the companion's respawn/spawn point (bed), or null if none set. */
