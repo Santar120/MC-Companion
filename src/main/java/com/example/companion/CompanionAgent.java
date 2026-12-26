@@ -59,6 +59,15 @@ public final class CompanionAgent {
      */
     private boolean sayCalledThisTurn = false;
 
+    /**
+     * The player this turn is a conversation with (set when a turn is triggered by a specific
+     * player's chat). The {@code whisper} tool privately messages THIS player, so during a public
+     * conversation the companion can choose to reply publicly ({@code say}) or privately
+     * ({@code whisper}) based on context (e.g. keeping a secret private). Null for autonomous
+     * check-ins (no specific conversation partner).
+     */
+    private java.util.UUID conversationPlayer;
+
     public CompanionAgent(final MinecraftServer server, final Mannequin companion,
                           final CompanionState state, final LlmClient llmClient) {
         this.server = server;
@@ -73,6 +82,14 @@ public final class CompanionAgent {
      */
     public void setDmRecipient(final java.util.UUID playerUuid) {
         this.dmRecipient = playerUuid;
+    }
+
+    /**
+     * Sets the player this turn is a conversation with (so the {@code whisper} tool knows who to
+     * privately message). Set when a turn is triggered by a specific player's chat.
+     */
+    public void setConversationPlayer(final java.util.UUID playerUuid) {
+        this.conversationPlayer = playerUuid;
     }
 
     /**
@@ -286,6 +303,41 @@ public final class CompanionAgent {
         });
     }
 
+    /**
+     * Privately messages the conversation player (only they see it) — used by the {@code whisper}
+     * tool for personal/sensitive replies during a public conversation. If there's no conversation
+     * player (e.g. an autonomous check-in), falls back to the public {@link #deliverMessage}.
+     */
+    private void deliverWhisper(final String message) {
+        if (message == null || message.isBlank()) {
+            return;
+        }
+        if (conversationPlayer == null) {
+            // No specific conversation partner — fall back to the public reply path.
+            deliverMessage(message);
+            return;
+        }
+        final String finalMessage = message;
+        server.execute(() -> {
+            final String speakerName = companion.getCustomName() != null
+                ? companion.getCustomName().getString() : "Companion";
+            final net.minecraft.server.MinecraftServer srv = companion.level().getServer();
+            if (srv == null) {
+                return;
+            }
+            CompanionSpeechPacket.sendThinking(companion, false);
+            final net.minecraft.server.level.ServerPlayer recipient =
+                srv.getPlayerList().getPlayer(conversationPlayer);
+            if (recipient != null) {
+                recipient.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "[" + speakerName + " → you, privately] " + finalMessage));
+                LOGGER.info("Whisper sent to {}: {}", recipient.getGameProfile().name(), finalMessage);
+            } else {
+                LOGGER.warn("Whisper could not be sent: conversation player {} not online", conversationPlayer);
+            }
+        });
+    }
+
     /** Executes a single tool call and returns its result string for the LLM. */
     private String executeTool(final String name, final String arguments) {
         return switch (name) {
@@ -297,6 +349,17 @@ public final class CompanionAgent {
                 sayCalledThisTurn = true;
                 deliverMessage(message);
                 yield "Said: " + message;
+            }
+            case "whisper" -> {
+                // Privately message the player this conversation is with (only they see it) — use for
+                // personal/sensitive replies (e.g. secrets) even when the player asked publicly.
+                final String message = getStringArg(arguments, "message");
+                if (message == null || message.isBlank()) {
+                    yield "Error: 'whisper' requires a non-empty 'message'.";
+                }
+                sayCalledThisTurn = true; // counts as "spoke" so the plain-text fallback doesn't double-send
+                deliverWhisper(message);
+                yield "Whispered privately: " + message;
             }
             case "set_job" -> {
                 final String jobId = getStringArg(arguments, "job");
@@ -755,8 +818,12 @@ public final class CompanionAgent {
         sb.append("\nYour current job: ").append(state.getCurrentJob().id())
             .append(" (").append(state.getCurrentJob().description()).append(").\n");
         sb.append("Use the 'set_job' tool to switch jobs when the conversation calls for it, and ")
-            .append("'view_job' to check your current job. Use 'say' to speak to the player (it shows ")
-            .append("as a speech bubble). Use 'peek' to get a sense of your surroundings. Use ")
+            .append("'view_job' to check your current job. Use 'say' to speak to the player PUBLICLY ")
+            .append("(a speech bubble nearby players can see/hear) for general replies. Use 'whisper' ")
+            .append("to privately message the player (only they see it) when your reply is personal or ")
+            .append("sensitive — e.g. confirming a secret or private plans — even if they asked you ")
+            .append("publicly. Choose 'say' vs 'whisper' by context: public for general talk, private ")
+            .append("for anything you shouldn't broadcast. Use 'peek' to get a sense of your surroundings. Use ")
             .append("'inventory' to see what you're carrying (so you can answer 'how much do you have?' ")
             .append("accurately). Use 'give' to hand an item to the player (it appears at their feet) — ")
             .append("e.g. when they ask for your wood, call give with item='oak_log' or item='everything'. ")
@@ -780,12 +847,22 @@ public final class CompanionAgent {
     /** Builds the tool specifications for the LLM. */
     private JsonArray buildToolSpecs() {
         final JsonArray tools = new JsonArray();
-        tools.add(toolSpec("say", "Speak to the player. The message shows as a speech bubble above you.",
+        tools.add(toolSpec("say", "Speak to the player. The message shows as a speech bubble above you (PUBLIC — nearby players can see/hear it). Use for general replies.",
             """
             {
               "type": "object",
               "properties": {
                 "message": { "type": "string", "description": "What you say to the player." }
+              },
+              "required": ["message"]
+            }
+            """));
+        tools.add(toolSpec("whisper", "Privately message the player (ONLY they see it — it's not public). Use this instead of 'say' when your reply is personal or sensitive — e.g. confirming a secret, private plans, or anything you shouldn't broadcast — even if the player asked publicly. Choose 'say' for general/public replies and 'whisper' for private ones, based on context.",
+            """
+            {
+              "type": "object",
+              "properties": {
+                "message": { "type": "string", "description": "The private message to send to the player." }
               },
               "required": ["message"]
             }

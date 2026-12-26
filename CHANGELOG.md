@@ -71,6 +71,10 @@ All notable changes to this project will be documented in this file.
 - **Reliable replies** — if the AI responds with plain text instead of using its "say" tool, the
   reply is still delivered (DM for `/dm`, public bubble/chat otherwise), so the companion always
   answers.
+- **`whisper` tool (contextual private replies)** — during a conversation the companion can now
+  choose to reply **publicly** (`say`, a speech bubble) or **privately** (`whisper`, only you see it)
+  based on context — e.g. it'll whisper when confirming a secret or sharing something personal, even
+  if you asked publicly. Pairs with the personality-driven secret-keeping.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and
   works (faster when sprinting or working a job). It eats food from its inventory automatically when
   hungry. It will **never starve to death** — at 0 hunger it just moves slower (slowness effect) and

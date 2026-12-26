@@ -326,10 +326,14 @@ public final class CompanionManager {
             // Show the animated "Thinking..." bubble while the LLM processes.
             com.example.companion.network.CompanionSpeechPacket.sendThinking(companion, true);
             final MinecraftServer finalServer = server;
+            final java.util.UUID chattingPlayer = player.getUUID();
             net.minecraft.util.Util.backgroundExecutor().execute(() -> {
                 try {
                     final CompanionAgent agent = new CompanionAgent(finalServer, companion, state,
                         new com.example.companion.llm.LlmClient());
+                    // Tell the agent who it's talking to, so the 'whisper' tool can privately message
+                    // them (the companion can choose public 'say' or private 'whisper' by context).
+                    agent.setConversationPlayer(chattingPlayer);
                     agent.runTurn(prompt);
                 } catch (final Exception e) {
                     LOGGER.error("Chat turn failed for companion {}", entry.getKey(), e);
@@ -373,6 +377,8 @@ public final class CompanionManager {
                     new com.example.companion.llm.LlmClient());
                 // Mark this turn as a DM so the companion's reply goes privately to the sender.
                 agent.setDmRecipient(sender.getUUID());
+                // Also set the conversation player so the 'whisper' tool works in a DM turn too.
+                agent.setConversationPlayer(sender.getUUID());
                 final String response = agent.runTurn(prompt);
                 LOGGER.info("DM turn completed for companion {} — response: {}",
                     companion.getUUID(), response == null ? "(null)" : response.substring(0, Math.min(80, response.length())));
