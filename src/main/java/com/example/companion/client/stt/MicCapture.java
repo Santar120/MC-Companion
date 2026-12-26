@@ -29,6 +29,9 @@ public final class MicCapture {
     private static volatile boolean capturing = false;
     private static final List<Byte> buffer = new ArrayList<>();
 
+    /** Recent mic activity level (0..1), used by the on-screen listening indicator. */
+    private static volatile float level = 0.0f;
+
     private MicCapture() {}
 
     /** Starts capturing mic audio into a buffer. Call when the push-to-talk key is pressed. */
@@ -50,6 +53,7 @@ public final class MicCapture {
             line.start();
 
             buffer.clear();
+            level = 0.0f;
             capturing = true;
             captureThread = new Thread(() -> {
                 final byte[] chunk = new byte[BUFFER_CHUNK];
@@ -61,8 +65,14 @@ public final class MicCapture {
                                 buffer.add(chunk[i]);
                             }
                         }
+                        level = computeLevel(chunk, read);
+                        // Feed the chunk to the live recognizer for on-screen partial transcription.
+                        final byte[] copy = new byte[read];
+                        System.arraycopy(chunk, 0, copy, 0, read);
+                        VoskRuntime.feedLive(copy);
                     }
                 }
+                level = 0.0f;
             }, "Companion-STT-Capture");
             captureThread.setDaemon(true);
             captureThread.start();
@@ -107,5 +117,32 @@ public final class MicCapture {
     /** Whether mic capture is currently running. */
     public static boolean isCapturing() {
         return capturing;
+    }
+
+    /** The recent mic activity level (0..1), for the on-screen listening indicator. */
+    public static float getLevel() {
+        return capturing ? level : 0.0f;
+    }
+
+    /**
+     * Computes a 0..1 activity level from a PCM chunk (RMS of 16-bit samples, scaled so normal
+     * speech reaches near full scale).
+     */
+    private static float computeLevel(final byte[] chunk, final int length) {
+        double sumSquares = 0.0;
+        final int samples = length / 2;
+        for (int i = 0; i < samples; i++) {
+            final int lo = chunk[i * 2] & 0xFF;
+            final int hi = chunk[i * 2 + 1];
+            final double sample = (hi << 8) | lo; // signed 16-bit
+            sumSquares += sample * sample;
+        }
+        if (samples == 0) {
+            return 0.0f;
+        }
+        final double rms = Math.sqrt(sumSquares / samples);
+        // Scale: RMS ~3000 (quiet room) -> ~0, RMS ~12000 (normal speech) -> ~1.
+        final float normalized = (float) ((rms - 1500.0) / 10000.0);
+        return Math.max(0.0f, Math.min(1.0f, normalized));
     }
 }

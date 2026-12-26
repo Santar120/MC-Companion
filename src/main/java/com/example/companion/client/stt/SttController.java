@@ -46,10 +46,16 @@ public final class SttController {
             keyWasDown = true;
             ensureVoskReadyAsync();
             MicCapture.start();
+            // Start the live recognizer for on-screen partial transcription (no-op if Vosk isn't
+            // ready yet; the indicator still shows the activity bar).
+            if (VoskRuntime.isReady()) {
+                VoskRuntime.startLive();
+            }
             LOGGER.debug("STT: push-to-talk pressed — capturing");
         } else if (!keyDown && keyWasDown) {
             // Key released — stop capturing, transcribe, and send.
             keyWasDown = false;
+            VoskRuntime.stopLive();
             final byte[] audio = MicCapture.stopAndCapture();
             if (audio.length > 0) {
                 transcribeAndSendAsync(audio);

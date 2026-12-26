@@ -33,6 +33,8 @@ public final class ClientModInit {
 
         // Push-to-talk speech-to-text (only active when enabled in config).
         com.example.companion.client.stt.SttClientEvents.init();
+        // On-screen "listening" indicator (red XP-style bar + live partial text) while holding the key.
+        com.example.companion.client.stt.SttIndicator.init();
         // If voice input is enabled, kick off the one-time download of the Vosk libs + model.
         com.example.companion.client.stt.SttController.prefetchIfEnabled();
     }

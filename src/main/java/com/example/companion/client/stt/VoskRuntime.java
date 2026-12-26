@@ -24,6 +24,10 @@ public final class VoskRuntime {
     private static String loadedKey; // "language:size" of the currently loaded model
     private static boolean failed = false;
 
+    // Live (partial) transcription state, used by the on-screen listening indicator.
+    private static Object liveRecognizer; // org.vosk.Recognizer, kept alive during a push-to-talk hold
+    private static volatile String partialText = "";
+
     private VoskRuntime() {}
 
     /**
@@ -157,5 +161,66 @@ public final class VoskRuntime {
     /** Whether Vosk is ready to transcribe. */
     public static boolean isReady() {
         return model != null;
+    }
+
+    // ---- Live (partial) transcription during a push-to-talk hold ----
+
+    /**
+     * Starts a live recognizer for the current utterance. Call when the push-to-talk key is pressed
+     * (after Vosk is ready). Feeds audio via {@link #feedLive(byte[])} each capture chunk.
+     */
+    public static synchronized void startLive() {
+        partialText = "";
+        if (model == null || classLoader == null) {
+            return;
+        }
+        try {
+            final Class<?> recognizerClass = classLoader.loadClass("org.vosk.Recognizer");
+            liveRecognizer = recognizerClass
+                .getConstructor(model.getClass(), float.class)
+                .newInstance(model, 16000f);
+        } catch (final Exception e) {
+            LOGGER.warn("STT: failed to start live recognizer", e);
+            liveRecognizer = null;
+        }
+    }
+
+    /**
+     * Feeds a chunk of captured audio into the live recognizer and updates the partial text. Call
+     * from the capture thread with each chunk while the key is held.
+     */
+    public static void feedLive(final byte[] pcmAudio) {
+        final Object recognizer = liveRecognizer;
+        if (recognizer == null) {
+            return;
+        }
+        try {
+            final Class<?> recognizerClass = recognizer.getClass();
+            final Method acceptWaveForm = recognizerClass.getMethod("acceptWaveForm", byte[].class, int.class);
+            final Method getPartial = recognizerClass.getMethod("getPartialResult");
+            if ((Boolean) acceptWaveForm.invoke(recognizer, pcmAudio, pcmAudio.length)) {
+                // A complete result is ready; fold it into the partial text and reset the recognizer.
+                final Method getResult = recognizerClass.getMethod("getResult");
+                final String result = (String) getResult.invoke(recognizer);
+                partialText = (partialText + " " + result).trim();
+                final Method reset = recognizerClass.getMethod("reset");
+                reset.invoke(recognizer);
+            } else {
+                partialText = (String) getPartial.invoke(recognizer);
+            }
+        } catch (final Exception e) {
+            LOGGER.debug("STT: live feed failed", e);
+        }
+    }
+
+    /** The live partial transcription text ("" if nothing recognized yet). */
+    public static String getPartialText() {
+        return partialText;
+    }
+
+    /** Stops the live recognizer and clears the partial text. Call when the key is released. */
+    public static synchronized void stopLive() {
+        liveRecognizer = null;
+        partialText = "";
     }
 }
