@@ -29,6 +29,15 @@ public final class FollowJob {
     /** The player UUID to follow, or null to follow the nearest player. */
     private java.util.UUID followTarget;
 
+    /**
+     * Ticks until the next "edge hop" is allowed. When the built-in pathfinder reports the companion
+     * is stuck in water (at a water→land edge), we give it a single small hop to clear the ledge —
+     * this cooldown prevents spamming hops every tick.
+     */
+    private int hopCooldown = 0;
+    /** Ticks to wait between edge hops (so it's a single hop, not a continuous fight). */
+    private static final int HOP_COOLDOWN_TICKS = 30;
+
     /** Sets the specific player to follow (null = nearest player). */
     public void setFollowTarget(final java.util.UUID uuid) {
         this.followTarget = uuid;
@@ -62,6 +71,16 @@ public final class FollowJob {
         // obstacles, and jumping on its own.
         final boolean shouldSprint = target.isSprinting() || distance >= SPRINT_CATCHUP_DISTANCE;
         brain.setSprinting(shouldSprint);
+
+        // Water-edge hop FIRST (before re-pathing): the built-in pathfinder routes through water fine,
+        // but at a same-level water→land edge the companion needs a small hop up onto the ledge (a
+        // player does this by jumping; a mob's swim just stalls into the ledge). The pathfinder has its
+        // own stuck detector (isStuck()); when it reports stuck AND the companion is in water, give it
+        // a SINGLE small hop (upward + slightly toward the player) to clear the ledge. Checked before
+        // the re-path below so isStuck() is still set; the cooldown makes it a one-off hop, not a
+        // continuous fight (which caused a tug-of-war).
+        final boolean hopped = tryEdgeHop(brain, target.position());
+
         if (distance >= START_FOLLOW_DISTANCE
             && (brain.getNavigation().isDone() || brain.getNavigation().getPath() == null)) {
             final Vec3 targetPos = target.position();
@@ -72,7 +91,40 @@ public final class FollowJob {
         face.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,
             target.getEyePosition());
         return "following " + target.getGameProfile().name() + " (" + String.format("%.0f", distance)
-            + " blocks away" + (shouldSprint ? ", sprinting" : "") + ")";
+            + " blocks away" + (shouldSprint ? ", sprinting" : "") + (hopped ? ", hopping out" : "") + ")";
+    }
+
+    /**
+     * Attempts a single small "edge hop" when the built-in pathfinder reports the companion is stuck
+     * in water (at a water→land edge). Returns true if a hop was applied this tick. Uses the
+     * pathfinder's own {@code isStuck()} signal (not hand-rolled position tracking) and a cooldown so
+     * it's a one-off hop rather than a continuous override.
+     */
+    private boolean tryEdgeHop(final net.minecraft.world.entity.Mob brain, final Vec3 targetPos) {
+        if (hopCooldown > 0) {
+            hopCooldown--;
+            return false;
+        }
+        // Only hop when the pathfinder itself says it's stuck, and the companion is in water.
+        if (!brain.getNavigation().isStuck() || !brain.isInWater()) {
+            return false;
+        }
+        // A single small hop: lift up (enough to clear a same-level ledge) and nudge slightly toward
+        // the player so it lands on the land side rather than back in the water.
+        final Vec3 to = targetPos.subtract(brain.position());
+        final double horizontal = Math.sqrt(to.x * to.x + to.z * to.z);
+        double nx = 0.0;
+        double nz = 0.0;
+        if (horizontal > 0.01) {
+            nx = to.x / horizontal * 0.12; // gentle horizontal nudge toward the player
+            nz = to.z / horizontal * 0.12;
+        }
+        // Small upward hop (a player's ledge-hop is modest; this clears a same-level edge without
+        // launching it). jumpFromGround applies the vertical impulse; we add the horizontal nudge.
+        brain.setDeltaMovement(nx, Math.max(brain.getDeltaMovement().y, 0.0) + 0.42, nz);
+        brain.jumpFromGround();
+        hopCooldown = HOP_COOLDOWN_TICKS;
+        return true;
     }
 
     /** A short status for {@code view_job} (the live detail comes from ticking). */

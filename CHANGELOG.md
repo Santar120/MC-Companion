@@ -53,6 +53,10 @@ All notable changes to this project will be documented in this file.
   exists in this world.
 - **TTS queue** — speech messages now play one at a time in order instead of overlapping, so the
   companion's voice is clean even when several messages arrive quickly.
+- **Water-edge hop while following** — the companion now hops out of the water at a same-level
+  water→land edge (it used to stall swimming into the ledge). Uses the pathfinder's own built-in
+  stuck detector (`isStuck()`) and gives a single small hop (with a cooldown) rather than fighting
+  the pathfinder, so there's no weird back-and-forth.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and
   works (faster when sprinting or working a job). It eats food from its inventory automatically when
   hungry. It will **never starve to death** — at 0 hunger it just moves slower (slowness effect) and
