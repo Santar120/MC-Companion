@@ -45,7 +45,12 @@ public final class CompanionManager {
     /** Counter for the periodic companion-restore scan (avoids scanning every tick). */
     private static int restoreScanCounter = 0;
     /** How often (ticks) to scan for companions to restore from memory. */
-    private static final int RESTORE_SCAN_INTERVAL = 100;
+    private static final int RESTORE_SCAN_INTERVAL = 20;
+
+    /** Counter for the periodic LoadSkin re-send after world start (covers resume). */
+    private static int skinResendTicks = 0;
+    /** How long (ticks) after world start to keep re-sending LoadSkin for world companions. */
+    private static final int SKIN_RESEND_WINDOW_TICKS = 100;
 
     /**
      * The registered entity type for the CompanionMob "brain" entity. Registered via
@@ -147,6 +152,22 @@ public final class CompanionManager {
         // Restore companions whose memory exists but whose runtime state was lost (e.g. after a
         // world reload, when the in-memory state map is empty but the entities loaded back).
         restoreCompanionsFromMemory(server);
+
+        // For a short window after world start, periodically re-send LoadSkin for world companions
+        // (covers resume, where the first attempt may run before entities/client are ready).
+        if (skinResendTicks < SKIN_RESEND_WINDOW_TICKS) {
+            skinResendTicks++;
+            if (skinResendTicks % 20 == 0) { // every second
+                for (final ServerLevel level : server.getAllLevels()) {
+                    for (final net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+                        if (entity instanceof Mannequin mannequin
+                                && hasCompanionMemory(server, mannequin.getUUID())) {
+                            com.example.companion.network.CompanionSpeechPacket.sendLoadSkin(mannequin);
+                        }
+                    }
+                }
+            }
+        }
 
         if (STATES.isEmpty()) {
             return;
@@ -519,17 +540,9 @@ public final class CompanionManager {
      * memory or is a leftover, and needs its local skin applied.
      */
     private static void onServerStarted(final net.minecraftforge.event.server.ServerStartedEvent event) {
-        final MinecraftServer server = event.getServer();
-        // Delay a few ticks so the client has connected and is ready to receive the packet.
-        server.execute(() -> {
-            for (final ServerLevel level : server.getAllLevels()) {
-                for (final net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
-                    if (entity instanceof Mannequin mannequin && hasCompanionMemory(server, mannequin.getUUID())) {
-                        com.example.companion.network.CompanionSpeechPacket.sendLoadSkin(mannequin);
-                    }
-                }
-            }
-        });
+        // Reset the skin re-send counter so the periodic re-send runs for a short window after start
+        // (covers resume, where the first attempt may run before entities/client are ready).
+        skinResendTicks = 0;
     }
 
     /** Stops the local skin server when the server shuts down (so it doesn't linger). */
