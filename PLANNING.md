@@ -538,6 +538,27 @@ one shared *pattern* with per-job signatures.
 These are ideas the community has asked for. They are **not implemented** — recorded here so they
 can be picked up later, and so the design questions are captured before any work starts.
 
+### Whisper mode (proximity-based speech) — requested
+
+**The idea:** the companion's speech mode adapts to how far the listener is:
+- **Nearby (within proximity):** the companion **whispers** — a quieter, more intimate delivery
+  (and the TTS would use a whisper/quiet voice instead of a public one).
+- **Far away:** the companion speaks **publicly** (normal volume / the configured voice), or the
+  message goes to chat.
+
+This ties into the existing proximity speech bubbles (which already fade by distance) and the OS
+TTS. The interesting design questions:
+- What counts as "whisper distance" vs "public distance"? (Could reuse the bubble fade-near/far
+  config, or be its own setting.)
+- For TTS: macOS `say` supports different voices/rates; a "whisper" could be a lower rate/volume or
+  a specific whisper-capable voice. Windows/Linux equivalents vary.
+- Should it be a `/whisper` command the player uses, or automatic based on proximity? (The request
+  leans toward automatic proximity, with maybe a manual `/whisper` override.)
+- Multiplayer: each player's proximity is independent, so "whisper vs public" would be per-listener.
+
+**Status:** *Requested — not started.* Future plan; add it if the community wants proximity-aware
+whispering.
+
 ### Multi-companion support (requested)
 
 **The idea:** support more than one companion at the same time. The current single-companion design

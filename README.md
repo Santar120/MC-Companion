@@ -117,6 +117,9 @@ for the full design discussion.
   community can weigh in on): multiple APIs/models per companion (e.g. one on OpenAI, one on
   Gemini), multiple companions sharing one API, or multiple machines each running their own.
   Open an issue if you'd like this — feedback on the design direction is welcome.
+- **Whisper mode (proximity-based speech)** — the companion whispers to nearby players (quieter
+  delivery / whisper TTS) and speaks publicly to those farther away, adapting to proximity (with
+  maybe a manual `/whisper` override). Ties into the existing proximity bubbles + OS TTS.
 
 ---
 
