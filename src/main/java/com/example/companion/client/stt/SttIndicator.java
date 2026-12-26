@@ -100,10 +100,12 @@ public final class SttIndicator {
                 graphics.text(mc.font, text, centerX - textWidth / 2, textY, 0xFFFFE0E0);
             }
 
-            // 4. If the mic has been silent for a while while the key is held, show a friendly
-            //    notice — this almost always means the OS denied mic permission (silence, not error).
+            // 4. If the mic has been silent for a while AND no audio has EVER been detected during
+            //    this capture, show a friendly notice — this means the OS denied mic permission
+            //    (silence, not error). Once any audio is detected, the notice never reappears (the
+            //    mic is working, even during pauses between words).
             final long silentMs = MicCapture.getSilentDurationMs();
-            if (silentMs > 2500) {
+            if (silentMs > 2500 && !MicCapture.isAnyAudioDetected()) {
                 drawMicPermissionNotice(graphics, mc, centerX, barY);
             }
         }

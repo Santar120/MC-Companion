@@ -25,10 +25,12 @@ public final class SttController {
     private static boolean initializing = false;
 
     // ---- Delayed-send review state ----
+    // volatile: pendingMessage/pendingSince are written on a background thread (transcription) and
+    // read on the render thread (the preview overlay), so they must be visible across threads.
     /** The message currently being previewed before send (null when nothing is pending). */
-    private static String pendingMessage = null;
+    private static volatile String pendingMessage = null;
     /** When the pending preview started (ms since epoch). */
-    private static long pendingSince = 0L;
+    private static volatile long pendingSince = 0L;
     /** Whether the key was tapped (pressed + released quickly) to cancel the pending preview. */
     private static boolean cancelTap = false;
 

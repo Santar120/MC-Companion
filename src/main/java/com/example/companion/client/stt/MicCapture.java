@@ -43,6 +43,13 @@ public final class MicCapture {
      */
     private static volatile long silentSinceMs = 0L;
 
+    /**
+     * Whether ANY audible audio has been detected during the current capture. Once true, the
+     * "no mic audio" notice should never appear again for this capture (the mic is clearly working,
+     * even if the user pauses between words).
+     */
+    private static volatile boolean anyAudioDetected = false;
+
     private MicCapture() {}
 
     /** Starts capturing mic audio into a buffer. Call when the push-to-talk key is pressed. */
@@ -68,6 +75,7 @@ public final class MicCapture {
             noiseFloor = 0.0;
             lastLoggedLevel = -1.0f;
             silentSinceMs = System.currentTimeMillis();
+            anyAudioDetected = false;
             capturing = true;
             captureThread = new Thread(() -> {
                 final byte[] chunk = new byte[BUFFER_CHUNK];
@@ -81,9 +89,11 @@ public final class MicCapture {
                         }
                         final float chunkLevel = computeLevel(chunk, read);
                         level = chunkLevel;
-                        // Reset the silence timer whenever we hear actual audio.
+                        // Reset the silence timer whenever we hear actual audio, and mark that audio
+                        // has been detected at least once (so the "no mic" notice never reappears).
                         if (chunkLevel > 0.02f) {
                             silentSinceMs = System.currentTimeMillis();
+                            anyAudioDetected = true;
                         }
                         // Feed the chunk to the live recognizer for on-screen partial transcription.
                         final byte[] copy = new byte[read];
@@ -150,6 +160,14 @@ public final class MicCapture {
      */
     public static long getSilentDurationMs() {
         return capturing ? System.currentTimeMillis() - silentSinceMs : 0L;
+    }
+
+    /**
+     * Whether any audible audio has been detected during the current capture. Once true, the
+     * "no mic audio" notice should not appear (the mic is working, even during pauses between words).
+     */
+    public static boolean isAnyAudioDetected() {
+        return anyAudioDetected;
     }
 
     /**
