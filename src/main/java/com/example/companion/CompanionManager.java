@@ -312,6 +312,10 @@ public final class CompanionManager {
                 }
                 STATES.put(uuid, state);
                 LOGGER.info("Restored companion {} from memory ({} messages)", uuid, state.getHistory().size());
+
+                // Tell the client to load the local custom skin for this restored companion (so the
+                // skin persists across rejoin, not just fresh spawn).
+                com.example.companion.network.CompanionSpeechPacket.sendLoadSkin(mannequin);
             }
         }
     }
