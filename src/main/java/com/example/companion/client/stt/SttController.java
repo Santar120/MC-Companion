@@ -23,6 +23,13 @@ public final class SttController {
 
     private static boolean keyWasDown = false;
     private static boolean initializing = false;
+    /**
+     * Whether the background model prefetch has been successfully kicked off. The prefetch is retried
+     * from the client tick until this is true (the config isn't loaded at client init, so the initial
+     * prefetch call is a no-op). Once the model load has started (or the model is ready), we stop
+     * retrying.
+     */
+    private static boolean prefetchKickedOff = false;
 
     // ---- Delayed-send review state ----
     // volatile: pendingMessage/pendingSince are written on a background thread (transcription) and
@@ -49,6 +56,14 @@ public final class SttController {
      * and transcribes on release.
      */
     public static void tick() {
+        // Retry the model prefetch until it's actually kicked off. The prefetch is also called at
+        // client init, but Forge config values aren't loaded that early, so STT_ENABLED reads as
+        // null/false and the prefetch is skipped — which left the model loading on the FIRST key
+        // press (a lag spike). Retrying here (once the config is available) preloads it in the
+        // background before the player ever presses the key. Runs even at the main menu (before the
+        // world check) so the model is ready by the time the player joins a world.
+        tryPrefetchWhenConfigReady();
+
         if (!Boolean.TRUE.equals(CompanionConfig.STT_ENABLED.get())) {
             return;
         }
@@ -221,6 +236,30 @@ public final class SttController {
      * Called on client init (and whenever the config is saved). Safe to call repeatedly — the
      * downloader caches everything. Runs entirely on a background thread.
      */
+    /**
+     * Retries the model prefetch from the client tick until it's actually kicked off. The config
+     * isn't loaded at client init (so the initial {@link #prefetchIfEnabled} call is a no-op), which
+     * would otherwise leave the model loading on the first key press (a lag spike). This retries each
+     * tick until STT is enabled and the load has started. Cheap to call every tick.
+     */
+    private static void tryPrefetchWhenConfigReady() {
+        if (prefetchKickedOff || VoskRuntime.isReady()) {
+            return; // Already kicked off, or the model is already loaded.
+        }
+        final Boolean enabled;
+        try {
+            enabled = CompanionConfig.STT_ENABLED.get();
+        } catch (final Exception e) {
+            return; // Config not loaded yet — retry next tick.
+        }
+        if (!Boolean.TRUE.equals(enabled)) {
+            return; // STT disabled (or config not ready) — retry next tick.
+        }
+        // STT is enabled and the config is readable — kick off the prefetch (and stop retrying).
+        prefetchKickedOff = true;
+        prefetchIfEnabled();
+    }
+
     public static void prefetchIfEnabled() {
         if (!Boolean.TRUE.equals(CompanionConfig.STT_ENABLED.get())) {
             return;
