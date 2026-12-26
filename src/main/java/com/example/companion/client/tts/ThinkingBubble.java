@@ -83,9 +83,10 @@ public final class ThinkingBubble {
                         THINKING.remove(entityId); // entity gone
                         continue;
                     }
-                    // Project a point well above the entity's head (clear of the name tag, which sits
-                    // right above the head) so the thinking bubble doesn't overlap it.
-                    final Vec3 headPos = entity.position().add(0.0, entity.getBbHeight() + 1.2, 0.0);
+                    // Project a point above the entity's head (clear of the name tag, which sits right
+                    // above the head) so the thinking bubble doesn't overlap it. +0.9 keeps it just
+                    // above the name tag without floating too high.
+                    final Vec3 headPos = entity.position().add(0.0, entity.getBbHeight() + 0.9, 0.0);
                     final Vec3 screen = renderer.projectPointToScreen(headPos);
                     if (screen.z > 1.0) {
                         continue; // Behind the camera.
@@ -112,12 +113,16 @@ public final class ThinkingBubble {
             final int boxX = centerX - boxWidth / 2;
             final int boxY = bottomY - boxHeight;
 
-            // Border, then translucent dark fill (a slightly different tint than speech bubbles).
-            graphics.fill(boxX - 1, boxY - 1, boxX + boxWidth + 1, boxY + boxHeight + 1, 0xC03A4048);
-            graphics.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xC0101418);
+            // Border, then a dark fill (high contrast so the text pops).
+            graphics.fill(boxX - 1, boxY - 1, boxX + boxWidth + 1, boxY + boxHeight + 1, 0xE02A3038);
+            graphics.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xE00A0E12);
 
-            // The thinking text (a soft cyan/teal so it's distinct from speech).
-            graphics.text(font, text, centerX - textWidth / 2, boxY + padding, 0x55FFFF);
+            // The thinking text — bright cyan with a dark shadow behind it for max readability.
+            final int textX = centerX - textWidth / 2;
+            final int textY = boxY + padding;
+            // Shadow (offset down-right) so the text is readable over any background.
+            graphics.text(font, text, textX + 1, textY + 1, 0xE0000000);
+            graphics.text(font, text, textX, textY, 0x55FFFF);
 
             // Little tail pointing down at the companion.
             final int tailY = boxY + boxHeight;
