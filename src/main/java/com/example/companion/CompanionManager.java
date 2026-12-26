@@ -520,7 +520,12 @@ public final class CompanionManager {
             return;
         }
 
-        final Vec3 position = player.position();
+        // Spawn in a 5x5 area around the player (random offset within +/-2 blocks) so it doesn't
+        // spawn right on top of them.
+        final java.util.Random random = new java.util.Random();
+        final double offsetX = (random.nextInt(5) - 2); // -2..+2
+        final double offsetZ = (random.nextInt(5) - 2); // -2..+2
+        final Vec3 position = player.position().add(offsetX, 0, offsetZ);
         final float yaw = player.getYRot();
         final String name = CompanionConfig.SPAWN_NAME.get();
         final String personality = CompanionConfig.SPAWN_PERSONALITY.get();
@@ -680,8 +685,7 @@ public final class CompanionManager {
             name, brain.getUUID(), position, mannequin.getUUID());
 
         // Tell the client(s) to load the local custom skin for this companion (offline skin mode).
-        // The client loads skin.png as a GPU texture and the PlayerSkinRenderCacheMixin swaps the
-        // companion's skin to it.
+        // Sent to ALL players (not just trackers) so it isn't dropped right after spawn.
         com.example.companion.network.CompanionSpeechPacket.sendLoadSkin(mannequin);
 
         return mannequin;

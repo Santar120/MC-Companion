@@ -95,14 +95,17 @@ public final class CompanionSpeechPacket {
         LOGGER.info("Companion network channel registered");
     }
 
-    /** Tells the client(s) tracking the companion to load the local custom skin for it. */
+    /**
+     * Tells the client(s) to load the local custom skin for the companion. Sent to ALL players (not
+     * just trackers) so it isn't dropped when no one is tracking the entity yet (right after spawn).
+     * The skin load is harmless for players not near the companion.
+     */
     public static void sendLoadSkin(final net.minecraft.world.entity.Entity companion) {
         if (channel == null) {
             return;
         }
         try {
-            channel.send(new LoadSkin(companion.getUUID()),
-                PacketDistributor.TRACKING_ENTITY_AND_SELF.with(companion));
+            channel.send(new LoadSkin(companion.getUUID()), PacketDistributor.ALL.noArg());
         } catch (final RuntimeException e) {
             LOGGER.warn("Failed to send load-skin packet: {}", e.getMessage());
         }
