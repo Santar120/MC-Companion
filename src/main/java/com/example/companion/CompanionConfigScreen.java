@@ -23,10 +23,17 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 @OnlyIn(Dist.CLIENT)
 public final class CompanionConfigScreen extends Screen {
     private static final int ROW_HEIGHT = 20; // vertical space per field row
-    private static final int LABEL_WIDTH = 150; // left column width
-    private static final int FIELD_WIDTH = 170; // right column width
+    private static final int MIN_LABEL_WIDTH = 150; // minimum left column width
+    private static final int MIN_FIELD_WIDTH = 170; // minimum right column width
     private static final int FIELD_HEIGHT = 16;
     private static final int COL_GAP = 8; // gap between label column and field column
+    /** Horizontal margin kept on each side so the table never touches the screen edges. */
+    private static final int SIDE_MARGIN = 16;
+
+    // Dynamic widths, computed in init() from the screen width (with the MIN_* as floors). These
+    // stretch the table to fill wider screens so long disclaimer text isn't cut off.
+    private int labelWidth = MIN_LABEL_WIDTH;
+    private int fieldWidth = MIN_FIELD_WIDTH;
 
     private static final int LABEL_COLOR = 0xC0C0C0; // light grey
     private static final int SECTION_COLOR = 0x55FF55; // green
@@ -76,11 +83,19 @@ public final class CompanionConfigScreen extends Screen {
 
     @Override
     protected void init() {
+        // Compute dynamic column widths from the screen width, with the MIN_* values as floors. On
+        // wider screens the table stretches to fill the space (minus side margins) so long disclaimer
+        // text isn't cut off; on narrow screens it falls back to the minimums.
+        final int available = this.width - (SIDE_MARGIN * 2);
+        // Give the label column a fixed minimum and let the field column take the remaining space.
+        this.labelWidth = MIN_LABEL_WIDTH;
+        this.fieldWidth = Math.max(MIN_FIELD_WIDTH, available - this.labelWidth - COL_GAP);
+
         // Center the two-column table horizontally.
-        final int tableWidth = LABEL_WIDTH + COL_GAP + FIELD_WIDTH;
+        final int tableWidth = this.labelWidth + COL_GAP + this.fieldWidth;
         final int tableX = this.width / 2 - tableWidth / 2;
         final int labelX = tableX;
-        final int fieldX = tableX + LABEL_WIDTH + COL_GAP;
+        final int fieldX = tableX + this.labelWidth + COL_GAP;
 
         if (page == 0) {
             buildSettingsPage(tableX, labelX, fieldX);
@@ -155,7 +170,7 @@ public final class CompanionConfigScreen extends Screen {
         int y = 24;
 
         y = this.section("Auto-spawn", tableX, y);
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("Spawn the companion automatically when a world loads.")
                 .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
         y += 14;
@@ -178,7 +193,7 @@ public final class CompanionConfigScreen extends Screen {
         int y = 24;
 
         y = this.section("Skin", tableX, y);
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("Online mode fetches a real player's skin from Mojang by username.")
                 .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
         y += 14;
@@ -201,11 +216,11 @@ public final class CompanionConfigScreen extends Screen {
         int y = 24;
 
         y = this.section("Voice input (push-to-talk)", tableX, y);
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("Hold the key to speak; your voice is transcribed offline (Vosk)")
                 .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
         y += 14;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("and sent to the companion. Enabling auto-downloads the speech files")
                 .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
         y += 14;
@@ -218,7 +233,7 @@ public final class CompanionConfigScreen extends Screen {
         y += ROW_HEIGHT;
 
         // Small notice for Mac users: the launcher needs a mic-permission patch (own page).
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("macOS users: if the mic returns silence, see the 'Mic Patch' page")
                 .withStyle(Style.EMPTY.withColor(0xFFAA00)), this.font));
         y += 12;
@@ -227,15 +242,15 @@ public final class CompanionConfigScreen extends Screen {
         y = this.row("Push-to-talk key", labelX, y, CompanionConfig.STT_KEY.get(), box -> this.sttKeyBox = box, fieldX);
 
         y = this.section("Model accuracy", tableX, y);
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("small (~40MB, fast) | medium (~130MB) | large (1.5GB+, best).")
                 .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
         y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("WARNING: medium/large are much larger and use more RAM — only")
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("use them if you need better accuracy. Not every language has them.")
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 14;
@@ -243,11 +258,11 @@ public final class CompanionConfigScreen extends Screen {
         y = this.row("Model size (small/medium/large)", labelX, y, CompanionConfig.STT_MODEL_SIZE.get(), box -> this.sttModelSizeBox = box, fieldX);
 
         y = this.section("Review before sending", tableX, y);
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("Preview the message before it's sent. Hold the key to redo it,")
                 .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
         y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("or tap the key once to cancel. Default on, 5 seconds.")
                 .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
         y += 14;
@@ -270,44 +285,44 @@ public final class CompanionConfigScreen extends Screen {
         int y = 24;
 
         y = this.section("macOS Microphone Patch", tableX, y);
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("The official Minecraft Launcher lacks microphone permission, so")
                 .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
         y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("voice input returns silence on macOS. This patches the launcher so")
                 .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
         y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("macOS will prompt for mic access. It adds the mic usage description,")
                 .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
         y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("strips the launcher's signature, and re-signs it ad-hoc.")
                 .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
         y += 16;
 
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("WARNING: this MODIFIES your Minecraft Launcher on disk.")
                 .withStyle(Style.EMPTY.withColor(0xFF5555).withBold(true)), this.font));
         y += 14;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("A launcher update undoes the patch — it will NOT auto-re-patch.")
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("To re-patch after an update, toggle this OFF and ON again.")
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("NOTE: after patching, the launcher may ask for your Microsoft")
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("credentials a few times — just click through them all; it works")
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("after that. Restart the launcher/game for the patch to take effect.")
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 18;
@@ -364,7 +379,7 @@ public final class CompanionConfigScreen extends Screen {
 
     /** Adds a green section header and returns the y for the next row. */
     private int section(final String title, final int tableX, final int y) {
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal(title).withStyle(Style.EMPTY.withColor(SECTION_COLOR).withBold(true)), this.font));
         return y + 11;
     }
@@ -375,10 +390,10 @@ public final class CompanionConfigScreen extends Screen {
      */
     private int row(final String label, final int labelX, final int y, final String value,
                     final java.util.function.Consumer<EditBox> capture, final int fieldX) {
-        this.addRenderableWidget(new StringWidget(labelX, y + 3, LABEL_WIDTH, 9,
+        this.addRenderableWidget(new StringWidget(labelX, y + 3, labelWidth, 9,
             Component.literal(label).withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
 
-        final EditBox box = new EditBox(this.font, fieldX, y, FIELD_WIDTH, FIELD_HEIGHT, Component.literal(label));
+        final EditBox box = new EditBox(this.font, fieldX, y, fieldWidth, FIELD_HEIGHT, Component.literal(label));
         // The default max length is 32 chars, which truncates long values like server URLs. Allow
         // plenty of room so nothing gets cut off.
         box.setMaxLength(512);
