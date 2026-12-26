@@ -31,6 +31,30 @@ public final class OsTts {
     /** Maximum distance (blocks) at which TTS becomes inaudible. */
     private static final double MAX_TTS_DISTANCE = 32.0;
 
+    /**
+     * The speech queue: messages are enqueued and played <b>one at a time, in order</b>, so two
+     * messages never overlap. A single worker thread drains this queue (see {@link #enqueue}).
+     */
+    private static final java.util.concurrent.LinkedBlockingQueue<SpeechRequest> QUEUE =
+        new java.util.concurrent.LinkedBlockingQueue<>();
+    /** The single worker thread that drains the queue (started lazily on first enqueue). */
+    private static volatile Thread workerThread;
+    /** Guard so only one worker is ever started. */
+    private static final Object WORKER_LOCK = new Object();
+
+    /** One queued speech request: what to say, where to position it, and the bubble callback. */
+    private static final class SpeechRequest {
+        final String text;
+        final java.util.UUID companionId;
+        final Runnable onPlaybackStart;
+
+        SpeechRequest(final String text, final java.util.UUID companionId, final Runnable onPlaybackStart) {
+            this.text = text;
+            this.companionId = companionId;
+            this.onPlaybackStart = onPlaybackStart;
+        }
+    }
+
     private OsTts() {}
 
     /**
@@ -79,29 +103,135 @@ public final class OsTts {
             }
             return;
         }
-        // Positional (3D) playback: macOS + spatial enabled + we have a companion to position at.
-        // NOTE: positional OpenAL playback is EXPERIMENTAL and has caused native crashes on some
-        // setups, so it's gated behind TTS_SPATIAL (off by default). When off, we use plain OS
-        // playback (stable). Enable TTS_SPATIAL only if you want to try the 3D audio.
-        final boolean spatial = Boolean.TRUE.equals(com.example.companion.CompanionConfig.TTS_SPATIAL.get());
-        if (spatial && companionId != null && isMac()) {
-            speakPositional(text, companionId, onPlaybackStart);
-            return;
+        // Enqueue the request; the worker thread plays them one at a time (no overlap).
+        enqueue(new SpeechRequest(text, companionId, onPlaybackStart));
+    }
+
+    /**
+     * Adds a speech request to the queue and ensures the worker thread is running. The worker drains
+     * the queue sequentially, so messages never overlap.
+     */
+    private static void enqueue(final SpeechRequest request) {
+        QUEUE.add(request);
+        synchronized (WORKER_LOCK) {
+            if (workerThread == null || !workerThread.isAlive()) {
+                workerThread = new Thread(OsTts::drainQueue, "Companion-TTS-Worker");
+                workerThread.setDaemon(true);
+                workerThread.start();
+            }
         }
-        // Plain (non-positional) playback via the OS tool. Fire the callback when playback starts.
-        speaking = true;
-        if (onPlaybackStart != null) {
-            onPlaybackStart.run();
-        }
-        final Thread thread = new Thread(() -> {
+    }
+
+    /**
+     * The queue worker: plays each request in order, waiting for the previous one to finish before
+     * starting the next. Positional requests hand their PCM to the render thread and wait for
+     * playback to complete; plain requests run the blocking OS TTS process.
+     */
+    private static void drainQueue() {
+        while (true) {
+            final SpeechRequest request;
             try {
-                speakBlocking(text);
+                request = QUEUE.poll(2, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (final InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            if (request == null) {
+                // Queue empty for a couple of seconds — exit; a new enqueue restarts the worker.
+                synchronized (WORKER_LOCK) {
+                    if (QUEUE.isEmpty()) {
+                        workerThread = null;
+                    }
+                }
+                return;
+            }
+            try {
+                playOne(request);
+            } catch (final Throwable t) {
+                LOGGER.info("TTS: playback threw: {}", t.toString());
             } finally {
                 speaking = false;
             }
-        }, "Companion-TTS");
-        thread.setDaemon(true);
-        thread.start();
+        }
+    }
+
+    /** Plays a single queued request (positional or plain), blocking until it finishes. */
+    private static void playOne(final SpeechRequest request) {
+        final boolean spatial = Boolean.TRUE.equals(com.example.companion.CompanionConfig.TTS_SPATIAL.get());
+        if (spatial && request.companionId != null && isMac()) {
+            playPositionalBlocking(request);
+        } else {
+            // Plain (non-positional) playback via the OS tool. Fire the callback when it starts.
+            speaking = true;
+            if (request.onPlaybackStart != null) {
+                request.onPlaybackStart.run();
+            }
+            speakBlocking(request.text);
+        }
+    }
+
+    /**
+     * Generates the positional PCM on this (worker) thread, hands it to the render thread for
+     * playback, then waits for playback to finish before returning (so the next queued message
+     * doesn't overlap). Falls back to plain playback if generation fails.
+     */
+    private static void playPositionalBlocking(final SpeechRequest request) {
+        speaking = true;
+        try {
+            LOGGER.info("TTS: generating positional speech audio...");
+            final String voice = com.example.companion.CompanionConfig.TTS_VOICE.get();
+            final MacTtsFile.PcmAudio audio = MacTtsFile.generate(request.text, voice);
+            if (audio == null) {
+                LOGGER.info("TTS: positional generation FAILED — falling back to plain playback");
+                if (request.onPlaybackStart != null) {
+                    request.onPlaybackStart.run();
+                }
+                speakBlocking(request.text);
+                return;
+            }
+            LOGGER.info("TTS: generated {} PCM samples @ {}Hz — handing to render thread",
+                audio.pcm().length, audio.sampleRate());
+
+            // Hand off to the render thread: it plays the audio positionally and fires the bubble
+            // callback when playback starts. We then wait for playback to finish.
+            pendingPcm = audio.pcm();
+            pendingSampleRate = audio.sampleRate();
+            pendingCompanionId = request.companionId;
+            pendingOnPlaybackStart = request.onPlaybackStart;
+
+            // Wait for the render thread to start AND finish playing this clip. Phases:
+            // 0 = waiting for the render thread to claim pendingPcm (playback beginning);
+            // 1 = waiting for the audio channel to actually start playing (acquired async);
+            // 2 = waiting for playback to finish.
+            final long start = System.currentTimeMillis();
+            int phase = 0;
+            while (System.currentTimeMillis() - start < 60_000L) {
+                switch (phase) {
+                    case 0 -> {
+                        if (pendingPcm == null) {
+                            phase = 1; // render thread claimed it; wait for the channel to start.
+                        } else if (System.currentTimeMillis() - start > 5_000L) {
+                            phase = 2; // never claimed (e.g. not in a world) — stop waiting.
+                        }
+                    }
+                    case 1 -> {
+                        if (MinecraftAudioPlayer.isPlaying()) {
+                            phase = 2;
+                        } else if (System.currentTimeMillis() - start > 8_000L) {
+                            phase = 2; // channel never started (playback failed) — stop waiting.
+                        }
+                    }
+                    default -> {
+                        if (!MinecraftAudioPlayer.isPlaying()) {
+                            return; // playback finished
+                        }
+                    }
+                }
+                Thread.sleep(50);
+            }
+        } catch (final Exception e) {
+            LOGGER.info("TTS: positional playback threw: {}", e.toString());
+        }
     }
 
     /** Whether we're on macOS. */
@@ -110,45 +240,7 @@ public final class OsTts {
         return os.contains("mac") || os.contains("darwin");
     }
 
-    /**
-     * Generates the speech audio on a background thread, then hands it to the render thread (via
-     * {@link #tickPositional}) for positional playback. The generation is async so it doesn't block;
-     * the actual OpenAL playback happens on the render thread where the OpenAL context is current.
-     */
-    private static void speakPositional(final String text, final java.util.UUID companionId,
-                                        final Runnable onPlaybackStart) {
-        speaking = true;
-        // Stash the callback so the render thread can fire it when playback actually starts.
-        pendingOnPlaybackStart = onPlaybackStart;
-        final Thread thread = new Thread(() -> {
-            try {
-                // Generate the PCM audio file (macOS say + afconvert) on this background thread.
-                LOGGER.info("TTS: generating positional speech audio...");
-                final String voice = com.example.companion.CompanionConfig.TTS_VOICE.get();
-                final MacTtsFile.PcmAudio audio = MacTtsFile.generate(text, voice);
-                if (audio == null) {
-                    LOGGER.info("TTS: positional generation FAILED — falling back to plain playback");
-                    speakBlocking(text);
-                    return;
-                }
-                LOGGER.info("TTS: generated {} PCM samples @ {}Hz — handing to render thread",
-                    audio.pcm().length, audio.sampleRate());
-                // Hand off to the render thread: store the pending audio + target companion; the
-                // tickPositional() handler (running on the render thread) will play it positionally.
-                pendingPcm = audio.pcm();
-                pendingSampleRate = audio.sampleRate();
-                pendingCompanionId = companionId;
-            } catch (final Exception e) {
-                LOGGER.info("TTS: positional generation threw: {}", e.toString());
-                speaking = false;
-                pendingOnPlaybackStart = null;
-            }
-        }, "Companion-TTS-Gen");
-        thread.setDaemon(true);
-        thread.start();
-    }
-
-    // Pending positional audio handed off from the generation thread to the render thread.
+    // Pending positional audio handed off from the worker thread to the render thread.
     private static volatile byte[] pendingPcm = null;
     private static volatile int pendingSampleRate = 22050;
     private static volatile java.util.UUID pendingCompanionId = null;
@@ -221,6 +313,8 @@ public final class OsTts {
             MinecraftAudioPlayer.stop();
         } catch (final Throwable ignored) {
         }
+        // Clear any queued (not-yet-spoken) messages so they don't play after quitting.
+        QUEUE.clear();
         activeCompanionId = null;
         pendingPcm = null;
         pendingCompanionId = null;

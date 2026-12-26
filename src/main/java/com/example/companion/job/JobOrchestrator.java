@@ -67,6 +67,19 @@ public final class JobOrchestrator {
         state.setFollowJob(job == Job.FOLLOW ? new FollowJob() : null);
         state.setGuardJob(job == Job.GUARD ? new GuardJob() : null);
 
+        // Woodcutting works wherever the companion is (it scans for nearby trees), so it needs no
+        // designated area — just start it. Cleared when switching to any other job.
+        String woodNote = "";
+        if (job == Job.WOOD) {
+            final WoodcutterJob woodcutter = new WoodcutterJob();
+            state.setWoodcutterJob(woodcutter);
+            if (companion.level() instanceof net.minecraft.server.level.ServerLevel level) {
+                woodNote = " " + woodcutter.start(level, companion);
+            }
+        } else {
+            state.setWoodcutterJob(null);
+        }
+
         // Area-based jobs need a designated area + server to start.
         String areaNote = "";
         state.setFarmingJob(null);
@@ -133,7 +146,7 @@ public final class JobOrchestrator {
         }
 
         return "Switched job from '" + previous.id() + "' to '" + job.id() + "' (" + job.description() + ")."
-            + areaNote;
+            + areaNote + woodNote;
     }
 
     /** Returns a description of the current job for the {@code view_job} tool. */
@@ -179,6 +192,10 @@ public final class JobOrchestrator {
         if (job == Job.QUARRY && quarrying != null) {
             return "Current job: 'quarry' (" + job.description() + "). Status: " + quarrying.status() + ".";
         }
+        final WoodcutterJob woodcutter = state.getWoodcutterJob();
+        if (job == Job.WOOD && woodcutter != null) {
+            return "Current job: 'wood' (" + job.description() + ").";
+        }
         return "Current job: '" + job.id() + "' (" + job.description() + ").";
     }
 
@@ -213,6 +230,8 @@ public final class JobOrchestrator {
             case FARM, SMELT, ANIMAL, VILLAGE, ORGANIZE, QUARRY -> true;
             // Crafting works from the inventory anywhere — always settable.
             case CRAFT -> true;
+            // Woodcutting scans for nearby trees anywhere — always settable.
+            case WOOD -> true;
             default -> false;
         };
     }

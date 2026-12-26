@@ -106,6 +106,8 @@ public final class CompanionState {
     private com.example.companion.job.CraftingJob craftingJob;
     /** The active quarrying job instance (null when not quarrying). */
     private com.example.companion.job.QuarryingJob quarryingJob;
+    /** The active woodcutting job instance (null when not chopping wood). */
+    private com.example.companion.job.WoodcutterJob woodcutterJob;
 
     public CompanionState(final java.util.UUID uuid) {
         this.uuid = uuid;
@@ -229,6 +231,16 @@ public final class CompanionState {
     /** Sets (or clears, with null) the active quarrying job. */
     public void setQuarryingJob(final com.example.companion.job.QuarryingJob job) {
         this.quarryingJob = job;
+    }
+
+    /** Returns the active woodcutting job, or null if not chopping wood. */
+    public com.example.companion.job.WoodcutterJob getWoodcutterJob() {
+        return woodcutterJob;
+    }
+
+    /** Sets (or clears, with null) the active woodcutting job. */
+    public void setWoodcutterJob(final com.example.companion.job.WoodcutterJob job) {
+        this.woodcutterJob = job;
     }
 
     /** Returns the auto-coordinator's current mode. */

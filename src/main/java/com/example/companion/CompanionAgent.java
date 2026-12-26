@@ -462,12 +462,12 @@ public final class CompanionAgent {
               "required": ["message"]
             }
             """));
-        tools.add(toolSpec("set_job", "Switch to a different job. CALL THIS TOOL to actually change jobs — talking about it in chat does nothing. 'follow', 'idle', and 'guard' are always available; area-based jobs (fish/farm/etc.) need a designated area first.",
+        tools.add(toolSpec("set_job", "Switch to a different job. CALL THIS TOOL to actually change jobs — talking about it in chat does nothing. 'follow', 'idle', 'guard', and 'wood' (chop nearby trees) are always available; area-based jobs (fish/farm/etc.) need a designated area first.",
             """
             {
               "type": "object",
               "properties": {
-                "job": { "type": "string", "description": "The job id to switch to (e.g. 'follow', 'idle', 'guard', 'fish', 'farm')." }
+                "job": { "type": "string", "description": "The job id to switch to (e.g. 'follow', 'idle', 'guard', 'wood', 'fish', 'farm')." }
               },
               "required": ["job"]
             }

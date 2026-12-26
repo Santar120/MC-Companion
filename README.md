@@ -47,9 +47,10 @@ or swings a pickaxe — the code does that.
 
 ## Features
 
-**11 autonomous jobs** (each runs reliably once set; the LLM only chooses):
+**12 autonomous jobs** (each runs reliably once set; the LLM only chooses):
 - **Follow** — trails the player, keeps distance; auto-sprints when you run or get far apart
 - **Guard** — proactive defense (fights hostiles, avoids creepers)
+- **Wood** — chops nearby trees, collects wood, deposits to a chest (works anywhere)
 - **Fish** — walks to water, casts, reels, deposits to a chest
 - **Farm** — plants/harvests/replants at the farm, fills the chest
 - **Smelt** — loads the furnace, fuels it, collects output
@@ -70,6 +71,8 @@ or swings a pickaxe — the code does that.
 - **Hunger** — gets hungry like a player (drains as it travels/works), eats from its inventory when
   hungry, never starves to death (just slows down at 0). Heads home to eat when very low, or asks
   you for food. Feed it by dropping food at its feet.
+- **Item pickup** — picks up dropped items near it (tools, wood, drops) into its inventory. Give it
+  items by dropping them at its feet (e.g. throw it an axe).
 
 **Autonomy:**
 - **Auto-coordinator** — chains jobs autonomously: quarry → inventory full → home → dump → cleared →

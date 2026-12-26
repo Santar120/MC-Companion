@@ -29,6 +29,8 @@ public enum Job {
     CRAFT("craft", "Craft tools from materials"),
     /** Quarry: dig a staircase straight down from a designated spot. */
     QUARRY("quarry", "Quarry straight down"),
+    /** Woodcut: chop nearby trees and collect the wood. */
+    WOOD("wood", "Chop nearby trees for wood"),
     /** Idle — no active job. */
     IDLE("idle", "Do nothing");
 

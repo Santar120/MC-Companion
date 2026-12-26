@@ -36,12 +36,6 @@ public final class HungerSystem {
     private static final int STARVING_SLOWNESS_DURATION = 600;
     /** Travel distance above which a position change is treated as a teleport (ignored). */
     private static final double TELEPORT_DISTANCE = 64.0;
-    /**
-     * Range (blocks) within which dropped food is absorbed into the companion's inventory. The
-     * player just drops food at the companion's feet (or nearby) and it goes straight into its
-     * inventory — the way to feed it when it asks for food.
-     */
-    private static final double FOOD_PICKUP_RANGE = 3.0;
 
     private HungerSystem() {}
 
@@ -51,45 +45,12 @@ public final class HungerSystem {
      */
     public static void tick(final MinecraftServer server, final Mannequin face,
                             final CompanionState state, final Mob brain) {
-        absorbNearbyFood(face);
+        // Note: dropped-item absorption (including food) is handled by the general ItemPickup system,
+        // which runs just before this in the manager's tick loop.
         depleteFromActivity(face, state, brain);
         eatWhenHungry(face, state);
         applyStarvingPenalty(face, brain);
         maybeStartFoodRun(face, state);
-    }
-
-    /**
-     * Absorbs dropped food items near the companion into its inventory (the player feeds it by
-     * dropping food at its feet). Removes the item entities that were fully absorbed.
-     */
-    private static void absorbNearbyFood(final Mannequin face) {
-        final net.minecraft.world.level.Level level = face.level();
-        if (level.isClientSide()) {
-            return;
-        }
-        final net.minecraft.world.phys.AABB area = face.getBoundingBox().inflate(
-            FOOD_PICKUP_RANGE, FOOD_PICKUP_RANGE, FOOD_PICKUP_RANGE);
-        for (final net.minecraft.world.entity.Entity entity : level.getEntities(face, area,
-                e -> e instanceof net.minecraft.world.entity.item.ItemEntity)) {
-            final net.minecraft.world.entity.item.ItemEntity itemEntity =
-                (net.minecraft.world.entity.item.ItemEntity) entity;
-            final ItemStack dropped = itemEntity.getItem();
-            if (dropped.isEmpty() || !CompanionHunger.isFood(dropped)) {
-                continue;
-            }
-            // Try to absorb the whole stack; keep whatever doesn't fit on the ground.
-            final ItemStack copy = dropped.copy();
-            final int leftover = CompanionInventory.addItem(face, copy);
-            if (leftover <= 0) {
-                // Fully absorbed — remove the item entity.
-                itemEntity.remove(net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
-            } else {
-                // Partially absorbed — shrink the dropped stack to the leftover.
-                dropped.shrink(dropped.getCount() - leftover);
-                itemEntity.setItem(dropped);
-            }
-            LOGGER.debug("Companion absorbed food ({} left on ground)", leftover);
-        }
     }
 
     /** Depletes hunger based on distance traveled + working/sprinting this tick. */

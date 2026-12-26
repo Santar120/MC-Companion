@@ -9,6 +9,14 @@ All notable changes to this project will be documented in this file.
   feet) when you're running or when you get far enough apart that walking would visibly fall behind
   (8+ blocks). It uses Minecraft's own sprint speed boost (1.3x), so it runs at the same relative
   speed you do, and drops back to a walk as it closes in.
+- **Woodcutter job** (`wood`) — chops nearby trees and collects the wood. Works anywhere (scans for
+  logs within ~8 blocks), uses an axe if it has one, and deposits collected wood into a nearby chest.
+  Set it with `set_job('wood')` near some trees.
+- **General item pickup** — the companion picks up dropped items near it (tools, wood, mob drops,
+  food) into its inventory, like a player. This is how you give it items: just drop them at its feet
+  (e.g. throw it an axe and it'll grab it).
+- **TTS queue** — speech messages now play one at a time in order instead of overlapping, so the
+  companion's voice is clean even when several messages arrive quickly.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and
   works (faster when sprinting or working a job). It eats food from its inventory automatically when
   hungry. It will **never starve to death** — at 0 hunger it just moves slower (slowness effect) and

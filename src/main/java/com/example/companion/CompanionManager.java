@@ -187,6 +187,11 @@ public final class CompanionManager {
                 continue; // Face gone (despawned/removed); state will be cleaned up elsewhere.
             }
 
+            // General item pickup: the companion picks up dropped items near it (tools, wood, drops,
+            // food) into its inventory — like a player. This is how the player gives it items (e.g.
+            // throwing it an axe). Runs before the hunger tick so picked-up food can be eaten.
+            ItemPickup.pickupNearby(companion);
+
             // Hunger tick: deplete hunger from travel/working, auto-eat from the inventory, apply
             // the starving slowness penalty, and trigger a FOOD_RUN when hungry with no food. Runs
             // before the job tick so a freshly-triggered FOOD_RUN is picked up by the coordinator.
@@ -519,6 +524,17 @@ public final class CompanionManager {
             if (brain != null) {
                 quarrying.tick(level, companion, brain);
             }
+            return;
+        }
+
+        // Woodcutting: chop nearby trees (continues until the job is switched away).
+        final com.example.companion.job.WoodcutterJob woodcutter = state.getWoodcutterJob();
+        if (woodcutter != null) {
+            final net.minecraft.world.entity.Mob brain = findLinkedBrain(level, companion.getUUID());
+            if (brain != null) {
+                woodcutter.tick(level, companion, brain);
+            }
+            return;
         }
     }
 
