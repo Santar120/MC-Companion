@@ -233,24 +233,32 @@ public final class SttController {
     }
 
     /** Sends the recognized text to the server as a chat message (the companion hears it). */
+    /**
+     * Minecraft's chat packet has a hard 256-character limit; exceeding it throws an
+     * EncoderException ("String too big") that crashes the connection. So sanitize AND truncate the
+     * message to fit before sending.
+     */
+    private static final int CHAT_MAX_LENGTH = 256;
+
     private static void sendToServer(final String message) {
         final Minecraft mc = Minecraft.getInstance();
         if (mc.getConnection() != null) {
-            mc.getConnection().sendChat(sanitizeForChat(message));
+            mc.getConnection().sendChat(sanitizeAndTruncateForChat(message));
         }
     }
 
     /**
      * Strips characters the chat/signing system rejects (control characters, and the section symbol
      * which Minecraft uses for formatting codes) so a stray transcription can never kick the player
-     * with "Illegal characters in chat".
+     * with "Illegal characters in chat", AND truncates to the 256-char chat limit so a long
+     * transcription can't crash the packet encoder ("String too big").
      */
-    private static String sanitizeForChat(final String message) {
+    private static String sanitizeAndTruncateForChat(final String message) {
         if (message == null) {
             return "";
         }
-        final StringBuilder sb = new StringBuilder(message.length());
-        for (int i = 0; i < message.length(); i++) {
+        final StringBuilder sb = new StringBuilder(Math.min(message.length(), CHAT_MAX_LENGTH));
+        for (int i = 0; i < message.length() && sb.length() < CHAT_MAX_LENGTH; i++) {
             final char c = message.charAt(i);
             // Drop control chars (< 0x20) and the section symbol (0xA7, Minecraft formatting code).
             if (c >= 0x20 && c != 0xA7) {

@@ -29,6 +29,8 @@ public final class SttIndicator {
     private static final int MAX_TEXT_WIDTH = 220;
 
     private static boolean registered = false;
+    /** Throttle for the "rendering pending preview" log (ms). */
+    private static long lastPreviewLogMs = 0L;
 
     private SttIndicator() {}
 
@@ -56,9 +58,15 @@ public final class SttIndicator {
             // Show the pending-review preview (message + countdown) when a message is queued.
             final String pending = SttController.getPendingMessage();
             if (pending != null && !pending.isBlank()) {
-                drawPendingPreview(graphics, mc, pending);
-                if (LOGGER.isDebugEnabled()) {
-                    LOGGER.debug("STT: drawing pending preview: '{}'", pending);
+                // Throttled log so we can confirm the render path is reached during the preview window.
+                if (System.currentTimeMillis() - lastPreviewLogMs > 1000) {
+                    lastPreviewLogMs = System.currentTimeMillis();
+                    LOGGER.info("STT: rendering pending preview: '{}'", pending);
+                }
+                try {
+                    drawPendingPreview(graphics, mc, pending);
+                } catch (final Throwable t) {
+                    LOGGER.error("STT: failed to draw pending preview", t);
                 }
             }
 
