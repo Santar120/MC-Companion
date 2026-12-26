@@ -46,28 +46,36 @@ public final class MacMicPatcher {
         if (!isMac()) {
             return;
         }
-        if (!Boolean.TRUE.equals(com.example.companion.CompanionConfig.TTS_PATCH_LAUNCHER.get())) {
-            return;
-        }
+        LOGGER.info("Companion: mic-patch hook reached (macOS detected)");
+        // Read the config on the background thread so the Forge config is definitely loaded by then
+        // (during early client init it may not be). Wrap everything so nothing fails silently.
         net.minecraft.util.Util.backgroundExecutor().execute(() -> {
-            final Path app = findLauncherApp();
-            if (app == null) {
-                LOGGER.warn("Companion: mic-patch is enabled but the Minecraft Launcher was not found "
-                    + "(looked in /Applications and ~/Applications). Voice input may still be blocked.");
-                return;
-            }
-            if (isPatched(app)) {
-                LOGGER.info("Companion: launcher is already patched for mic access — nothing to do");
-                return;
-            }
-            LOGGER.info("Companion: mic-patch enabled — patching the Minecraft Launcher for mic access...");
-            final boolean ok = patch(app);
-            if (ok) {
-                LOGGER.info("Companion: launcher patched. RESTART the launcher/game, then macOS should "
-                    + "prompt for microphone access the first time you use voice input.");
-            } else {
-                LOGGER.error("Companion: launcher patch FAILED. You may need to run the game from a "
-                    + "terminal, or use a launcher with mic permission (e.g. PrismLauncher).");
+            try {
+                if (!Boolean.TRUE.equals(com.example.companion.CompanionConfig.TTS_PATCH_LAUNCHER.get())) {
+                    LOGGER.info("Companion: mic-patch is DISABLED in config — skipping (enable it in Settings to patch the launcher)");
+                    return;
+                }
+                final Path app = findLauncherApp();
+                if (app == null) {
+                    LOGGER.warn("Companion: mic-patch is enabled but the Minecraft Launcher was not found "
+                        + "(looked in /Applications and ~/Applications). Voice input may still be blocked.");
+                    return;
+                }
+                if (isPatched(app)) {
+                    LOGGER.info("Companion: launcher is already patched for mic access — nothing to do");
+                    return;
+                }
+                LOGGER.info("Companion: mic-patch enabled — patching the Minecraft Launcher for mic access...");
+                final boolean ok = patch(app);
+                if (ok) {
+                    LOGGER.info("Companion: launcher patched. RESTART the launcher/game, then macOS should "
+                        + "prompt for microphone access the first time you use voice input.");
+                } else {
+                    LOGGER.error("Companion: launcher patch FAILED. You may need to run the game from a "
+                        + "terminal, or use a launcher with mic permission (e.g. PrismLauncher).");
+                }
+            } catch (final Throwable t) {
+                LOGGER.error("Companion: mic-patch threw an unexpected error", t);
             }
         });
     }
