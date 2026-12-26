@@ -45,6 +45,7 @@ public final class CompanionConfigScreen extends Screen {
     private Checkbox ttsBox;
     private EditBox ttsVoiceBox;
     private Checkbox ttsSpatialBox;
+    private Checkbox ttsPatchLauncherBox;
     private Checkbox debugTicksBox;
     private EditBox turnPacingBox;
 
@@ -135,6 +136,26 @@ public final class CompanionConfigScreen extends Screen {
             .selected(Boolean.TRUE.equals(CompanionConfig.TTS_SPATIAL.get()))
             .build();
         this.addRenderableWidget(this.ttsSpatialBox);
+        y += ROW_HEIGHT;
+
+        // macOS-only mic-permission patcher (opt-in, modifies the launcher). Warn clearly.
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("macOS: the launcher lacks mic permission. This patches it (adds the")
+                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("mic usage description + strips its signature). MODIFIES your launcher;")
+                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("a launcher update undoes it. Enable only if you understand this.")
+                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
+        y += 14;
+        this.ttsPatchLauncherBox = Checkbox.builder(Component.literal("Patch launcher for mic access (macOS, risky)"), this.font)
+            .pos(labelX, y)
+            .selected(Boolean.TRUE.equals(CompanionConfig.TTS_PATCH_LAUNCHER.get()))
+            .build();
+        this.addRenderableWidget(this.ttsPatchLauncherBox);
         y += ROW_HEIGHT;
 
         this.debugTicksBox = Checkbox.builder(Component.literal("Debug ticks in chat"), this.font)
@@ -370,6 +391,9 @@ public final class CompanionConfigScreen extends Screen {
             }
             if (this.ttsSpatialBox != null) {
                 CompanionConfig.TTS_SPATIAL.set(this.ttsSpatialBox.selected());
+            }
+            if (this.ttsPatchLauncherBox != null) {
+                CompanionConfig.TTS_PATCH_LAUNCHER.set(this.ttsPatchLauncherBox.selected());
             }
             if (this.debugTicksBox != null) {
                 CompanionConfig.DEBUG_TICKS.set(this.debugTicksBox.selected());

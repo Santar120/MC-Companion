@@ -37,5 +37,8 @@ public final class ClientModInit {
         com.example.companion.client.stt.SttIndicator.init();
         // If voice input is enabled, kick off the one-time download of the Vosk libs + model.
         com.example.companion.client.stt.SttController.prefetchIfEnabled();
+        // Opt-in macOS launcher patch (adds mic usage description + strips signature) so the
+        // launcher can prompt for microphone access. Off by default; see the config warning.
+        com.example.companion.client.tts.MacMicPatcher.patchIfEnabled();
     }
 }

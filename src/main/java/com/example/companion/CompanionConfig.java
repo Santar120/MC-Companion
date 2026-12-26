@@ -29,6 +29,7 @@ public final class CompanionConfig {
     public static final ForgeConfigSpec.ConfigValue<Boolean> TTS_ENABLED;
     public static final ForgeConfigSpec.ConfigValue<String> TTS_VOICE;
     public static final ForgeConfigSpec.ConfigValue<Boolean> TTS_SPATIAL;
+    public static final ForgeConfigSpec.ConfigValue<Boolean> TTS_PATCH_LAUNCHER;
     public static final ForgeConfigSpec.ConfigValue<Boolean> DEBUG_TICKS;
     public static final ForgeConfigSpec.ConfigValue<Integer> TURN_PACING_TICKS;
 
@@ -94,6 +95,9 @@ public final class CompanionConfig {
         TTS_SPATIAL = builder
             .comment("When true, the companion's TTS is spatialized: volume and stereo panning adjust based on the companion's position relative to you (closer = louder, left/right = panned). Default true.")
             .define("ttsSpatial", true);
+        TTS_PATCH_LAUNCHER = builder
+            .comment("WARNING (macOS only): the official Minecraft Launcher lacks microphone permission, so voice input returns silence. When enabled, this patches the launcher's Info.plist (adds NSMicrophoneUsageDescription) and strips its code signature so macOS will prompt for mic access. This MODIFIES your launcher on disk; a launcher update will undo it. Only enable if you understand this. Default false.")
+            .define("ttsPatchLauncher", false);
         DEBUG_TICKS = builder
             .comment("When true, each autonomous companion tick is announced in chat (debug aid). Default false.")
             .define("debugTicks", false);
