@@ -234,6 +234,9 @@ public final class CompanionAgent {
                         if (recipient != null) {
                             recipient.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                                 "[" + speakerName + " → you] " + finalMessage));
+                            LOGGER.info("DM reply sent to {}: {}", recipient.getGameProfile().name(), finalMessage);
+                        } else {
+                            LOGGER.warn("DM reply could not be sent: recipient {} not found online", dmRecipient);
                         }
                         return; // DM sent privately — don't also broadcast publicly.
                     }

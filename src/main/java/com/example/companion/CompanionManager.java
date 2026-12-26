@@ -301,13 +301,24 @@ public final class CompanionManager {
 
         for (final Map.Entry<UUID, CompanionState> entry : STATES.entrySet()) {
             final Mannequin companion = findCompanion(server, entry.getKey());
-            if (companion == null || player.distanceTo(companion) > HEARING_RANGE) {
+            if (companion == null) {
+                LOGGER.debug("Chat from {} skipped: companion {} not found in world",
+                    player.getGameProfile().name(), entry.getKey());
+                continue;
+            }
+            final double dist = player.distanceTo(companion);
+            if (dist > HEARING_RANGE) {
+                LOGGER.info("Chat from {} skipped: companion too far ({} blocks > {} hearing range)",
+                    player.getGameProfile().name(), String.format("%.0f", dist), HEARING_RANGE);
                 continue;
             }
             final CompanionState state = entry.getValue();
             if (state.agentBusy) {
+                LOGGER.info("Chat from {} skipped: companion already busy", player.getGameProfile().name());
                 continue; // Already thinking; skip to avoid overlapping turns.
             }
+            LOGGER.info("Chat from {} heard by companion at {} blocks — starting turn",
+                player.getGameProfile().name(), String.format("%.0f", dist));
 
             final String prompt = player.getGameProfile().name() + ": " + message;
             state.agentBusy = true;
@@ -342,19 +353,29 @@ public final class CompanionManager {
     public static boolean sendDirectMessage(final MinecraftServer server, final ServerPlayer sender,
                                             final Mannequin companion, final String message) {
         final CompanionState state = STATES.get(companion.getUUID());
-        if (state == null || state.agentBusy) {
-            return false; // Not tracked, or already thinking.
+        if (state == null) {
+            LOGGER.warn("DM to {} failed: companion {} not tracked in state", companion.getName().getString(),
+                companion.getUUID());
+            return false; // Not tracked.
+        }
+        if (state.agentBusy) {
+            LOGGER.info("DM to {} skipped: companion already busy", companion.getName().getString());
+            return false; // Already thinking.
         }
         final String prompt = sender.getGameProfile().name() + ": " + message;
         state.agentBusy = true;
         state.ticksSinceLastTurn = 0;
+        LOGGER.info("DM from {} to companion {} — starting turn", sender.getGameProfile().name(),
+            companion.getName().getString());
         net.minecraft.util.Util.backgroundExecutor().execute(() -> {
             try {
                 final CompanionAgent agent = new CompanionAgent(server, companion, state,
                     new com.example.companion.llm.LlmClient());
                 // Mark this turn as a DM so the companion's reply goes privately to the sender.
                 agent.setDmRecipient(sender.getUUID());
-                agent.runTurn(prompt);
+                final String response = agent.runTurn(prompt);
+                LOGGER.info("DM turn completed for companion {} — response: {}",
+                    companion.getUUID(), response == null ? "(null)" : response.substring(0, Math.min(80, response.length())));
             } catch (final Exception e) {
                 LOGGER.error("DM turn failed for companion {}", companion.getUUID(), e);
             } finally {
