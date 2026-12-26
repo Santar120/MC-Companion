@@ -557,6 +557,12 @@ enough that running several companions in parallel is feasible.
 4. **Naming:** companions should be individually renameable (the name is already per-companion via
    the spawn config / `set_name`), so "rename it respectively" is mostly solved — but the LLM
    *profile* (which API/model) would need to be per-companion too.
+5. **Shared topology / hybrid?** The community may want a *shared* setup — e.g. all companions on
+   one shared API pool (one endpoint, round-robin or per-companion assignment), or a *combination*
+   of the routes above (some companions on a shared API, others on dedicated endpoints/machines).
+   A flexible "companion profile" system (each companion picks any profile: shared pool, dedicated
+   endpoint, or local model) would cover all of these at once. We're curious which route the
+   community actually gravitates toward before committing to a design.
 
 **What it would take (rough):**
 - Per-companion state: each companion already has its own `CompanionAgent` + `CompanionState` +
