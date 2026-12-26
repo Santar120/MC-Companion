@@ -55,6 +55,25 @@ public final class CompanionClient {
                 }
             }
             LOGGER.debug("Invalidated PlayerSkinRenderCache after loading companion skin");
+
+            // The ClientMannequin caches its resolved skin in a private `skin` field (getSkin() just
+            // returns it), so invalidating the cache alone isn't enough - the entity keeps showing the
+            // stale default skin. Force each ClientMannequin to re-resolve by reflectively calling its
+            // private updateSkin() (which re-runs skinRenderCache.lookup and picks up the local skin).
+            if (mc.level != null) {
+                for (final net.minecraft.world.entity.Entity entity : mc.level.entitiesForRendering()) {
+                    if (entity instanceof net.minecraft.client.entity.ClientMannequin mannequin) {
+                        try {
+                            final java.lang.reflect.Method updateSkin =
+                                net.minecraft.client.entity.ClientMannequin.class.getDeclaredMethod("updateSkin");
+                            updateSkin.setAccessible(true);
+                            updateSkin.invoke(mannequin);
+                        } catch (final Exception ignored) {
+                            // updateSkin may not exist in this MC version; skip.
+                        }
+                    }
+                }
+            }
         } catch (final Exception e) {
             LOGGER.warn("Failed to invalidate PlayerSkinRenderCache", e);
         }
