@@ -80,6 +80,9 @@ public final class OsTts {
             return;
         }
         // Positional (3D) playback: macOS + spatial enabled + we have a companion to position at.
+        // NOTE: positional OpenAL playback is EXPERIMENTAL and has caused native crashes on some
+        // setups, so it's gated behind TTS_SPATIAL (off by default). When off, we use plain OS
+        // playback (stable). Enable TTS_SPATIAL only if you want to try the 3D audio.
         final boolean spatial = Boolean.TRUE.equals(com.example.companion.CompanionConfig.TTS_SPATIAL.get());
         if (spatial && companionId != null && isMac()) {
             speakPositional(text, companionId, onPlaybackStart);

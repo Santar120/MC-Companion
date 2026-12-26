@@ -400,7 +400,7 @@ public final class CompanionAgent {
             ? companion.getCustomName().getString() : "the Companion";
         final StringBuilder sb = new StringBuilder();
         sb.append("You are ").append(name)
-            .append(", a companion NPC living in a Minecraft world with the player.\n");
+            .append(", an AI companion living in a Minecraft world with the player.\n");
         sb.append("You are conversational: you chat with the player, you have a personality, and you ")
             .append("choose which job to take on. You do NOT control movement or block-level mechanics ")
             .append("yourself — those are handled by reliable pre-defined processes. Your job is to ")

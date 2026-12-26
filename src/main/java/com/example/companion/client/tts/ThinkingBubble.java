@@ -83,8 +83,9 @@ public final class ThinkingBubble {
                         THINKING.remove(entityId); // entity gone
                         continue;
                     }
-                    // Project the point just above the entity's head to screen space.
-                    final Vec3 headPos = entity.position().add(0.0, entity.getBbHeight() + 0.5, 0.0);
+                    // Project a point well above the entity's head (clear of the name tag, which sits
+                    // right above the head) so the thinking bubble doesn't overlap it.
+                    final Vec3 headPos = entity.position().add(0.0, entity.getBbHeight() + 1.2, 0.0);
                     final Vec3 screen = renderer.projectPointToScreen(headPos);
                     if (screen.z > 1.0) {
                         continue; // Behind the camera.
