@@ -77,7 +77,11 @@ final class OpenAlContext {
                 return t;
             });
             initialized = true;
-            LOGGER.info("TTS: opened a dedicated OpenAL device/context for positional audio");
+            // Log the device name + any ALC error so we can confirm it's a real, working device.
+            final String deviceName = ALC10.alcGetString(device, ALC10.ALC_DEVICE_SPECIFIER);
+            final int alcErr = ALC10.alcGetError(device);
+            LOGGER.info("TTS: opened dedicated OpenAL device '{}' (handle={}), ALC error after init={}",
+                deviceName, device, alcErr);
             return true;
         } catch (final Throwable t) {
             LOGGER.warn("TTS: failed to initialize the dedicated OpenAL context: {}", t.toString());

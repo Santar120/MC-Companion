@@ -27,6 +27,10 @@ public class CompanionMob extends Mob {
         super(type, level);
         // This entity is invisible — the Mannequin is what the player sees.
         this.setInvisible(true);
+        // Never show a nametag for the invisible brain (an invisible mob still shows one by default,
+        // which would put a stray label under the Mannequin's name). The Mannequin is the visible face.
+        this.setCustomName(net.minecraft.network.chat.Component.empty());
+        this.setCustomNameVisible(false);
         // Require persistence so the brain is never despawned/removed by the game's natural entity
         // cleanup. If the brain is lost, the companion becomes a "face without a body" (no
         // pathfinding, moves fail). Persistence keeps it alive alongside the face.
@@ -90,6 +94,12 @@ public class CompanionMob extends Mob {
     @Override
     public boolean isPickable() {
         // The Mannequin is what the player interacts with, not this entity.
+        return false;
+    }
+
+    @Override
+    public boolean shouldShowName() {
+        // Never render a nametag for the invisible brain (the Mannequin is the visible face).
         return false;
     }
 
