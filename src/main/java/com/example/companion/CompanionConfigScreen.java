@@ -148,15 +148,19 @@ public final class CompanionConfigScreen extends Screen {
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 12;
         this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
-            Component.literal("a launcher update undoes it. NOTE: after patching, the launcher may")
+            Component.literal("a launcher update undoes it — you'll need to toggle this OFF and ON")
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 12;
         this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
-            Component.literal("ask for your Microsoft credentials a few times — just click through")
+            Component.literal("again to re-patch (it won't auto-re-patch). NOTE: after patching, the")
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 12;
         this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
-            Component.literal("them all; it works after that. Enable only if you understand this.")
+            Component.literal("launcher may ask for your Microsoft credentials a few times — just")
+                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("click through them all; it works after that.")
                 .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
         y += 14;
         this.ttsPatchLauncherBox = Checkbox.builder(Component.literal("Patch launcher for mic access (macOS, risky)"), this.font)

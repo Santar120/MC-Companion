@@ -65,23 +65,51 @@ public final class MacMicPatcher {
                 }
                 attempted = true;
                 LOGGER.info("Companion: mic-patch hook reached (macOS detected)");
-                if (!Boolean.TRUE.equals(com.example.companion.CompanionConfig.TTS_PATCH_LAUNCHER.get())) {
-                    LOGGER.info("Companion: mic-patch is DISABLED in config — skipping (enable it in Settings to patch the launcher)");
+                final boolean enabled = Boolean.TRUE.equals(
+                    com.example.companion.CompanionConfig.TTS_PATCH_LAUNCHER.get());
+                final Path app = findLauncherApp();
+                final boolean patched = app != null && isPatched(app);
+
+                if (!enabled) {
+                    // Config is off. If we'd patched before (marker exists), the user turned it off —
+                    // clean up the marker so a future re-enable is treated as a fresh patch.
+                    if (markerExists()) {
+                        deleteMarker();
+                        LOGGER.info("Companion: mic-patch disabled in config — removed the patch marker");
+                    } else {
+                        LOGGER.info("Companion: mic-patch is DISABLED in config — skipping");
+                    }
                     return;
                 }
-                final Path app = findLauncherApp();
+
+                // Config is ON.
                 if (app == null) {
                     LOGGER.warn("Companion: mic-patch is enabled but the Minecraft Launcher was not found "
                         + "(looked in /Applications and ~/Applications). Voice input may still be blocked.");
                     return;
                 }
-                if (isPatched(app)) {
+                if (patched) {
+                    // Already patched — nothing to do. Ensure the marker exists (in case it was lost).
+                    writeMarker();
                     LOGGER.info("Companion: launcher is already patched for mic access — nothing to do");
                     return;
                 }
+
+                // Config is ON but the patch is MISSING.
+                if (markerExists()) {
+                    // We patched this launcher before, but a launcher update wiped the patch. Per the
+                    // user's preference, do NOT auto-re-patch — just remind them to re-enable it.
+                    LOGGER.warn("Companion: the launcher patch is MISSING (a launcher update probably "
+                        + "replaced it). To re-apply, toggle 'Patch launcher for mic access' OFF and ON "
+                        + "again in Settings, then restart the launcher/game.");
+                    return;
+                }
+
+                // First-time enable (config ON, patch missing, no marker) — apply the patch.
                 LOGGER.info("Companion: mic-patch enabled — patching the Minecraft Launcher for mic access...");
                 final boolean ok = patch(app);
                 if (ok) {
+                    writeMarker(); // record that we patched, so an update-wipe is detected next time
                     LOGGER.info("Companion: launcher patched. RESTART the launcher/game, then macOS should "
                         + "prompt for microphone access the first time you use voice input.");
                 } else {
@@ -92,6 +120,43 @@ public final class MacMicPatcher {
                 LOGGER.error("Companion: mic-patch threw an unexpected error", t);
             }
         });
+    }
+
+    // ---- Patch marker (records that we've patched, so an update-wipe can be detected) ----
+
+    /** The marker file path (in the companion config folder). */
+    private static Path markerPath() {
+        return net.minecraft.client.Minecraft.getInstance().gameDirectory.toPath()
+            .resolve("config").resolve("companion").resolve("stt").resolve(".launcher-patched");
+    }
+
+    /** Whether the patch marker exists (we've patched this launcher before). */
+    private static boolean markerExists() {
+        try {
+            return Files.exists(markerPath());
+        } catch (final Exception e) {
+            return false;
+        }
+    }
+
+    /** Writes the patch marker. */
+    private static void writeMarker() {
+        try {
+            final Path p = markerPath();
+            Files.createDirectories(p.getParent());
+            Files.writeString(p, "patched");
+        } catch (final IOException e) {
+            LOGGER.debug("Companion: could not write patch marker", e);
+        }
+    }
+
+    /** Deletes the patch marker. */
+    private static void deleteMarker() {
+        try {
+            Files.deleteIfExists(markerPath());
+        } catch (final IOException e) {
+            LOGGER.debug("Companion: could not delete patch marker", e);
+        }
     }
 
     /**
