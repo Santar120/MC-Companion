@@ -90,7 +90,17 @@ public final class LlmClient {
         body.addProperty("reasoning_effort", "none");
 
         final String root = baseUrl.trim();
-        final String trimmed = root.endsWith("/") ? root.substring(0, root.length() - 1) : root;
+        if (root.isEmpty()) {
+            throw new IllegalStateException(
+                "The LLM base URL is not configured. Set 'baseUrl' in config/companion.toml "
+                    + "(e.g. https://your-server/v1/).");
+        }
+        String trimmed = root.endsWith("/") ? root.substring(0, root.length() - 1) : root;
+        // Normalize the base URL: if it has no scheme (e.g. "localhost:8080" or "api.example.com/v1"),
+        // prepend https:// so URI.create doesn't fail with "URI with undefined scheme".
+        if (!trimmed.contains("://")) {
+            trimmed = "https://" + trimmed;
+        }
         final HttpRequest.Builder builder = HttpRequest.newBuilder()
             .uri(URI.create(trimmed + "/chat/completions"))
             .timeout(Duration.ofSeconds(Math.max(15, Math.min(600, timeoutSeconds))))
