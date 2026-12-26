@@ -27,6 +27,11 @@ public final class SttIndicator {
     private static final int ABOVE_XP_OFFSET = 14;
     /** Max width (px) for transcription text before it wraps onto multiple lines. */
     private static final int MAX_TEXT_WIDTH = 220;
+    /**
+     * Where the transcription text block's BOTTOM sits, as a fraction of the screen height (0=top,
+     * 1=bottom). 0.72 puts it comfortably above the hotbar/XP area on any screen size.
+     */
+    private static final float TEXT_BOTTOM_PERCENT = 0.72f;
 
     private static boolean registered = false;
 
@@ -76,12 +81,13 @@ public final class SttIndicator {
                 drawTranscriptionText(graphics, mc, centerX, barY, displayText.trim());
             }
 
-            // During the review countdown, show a simple timer line (no big box — the words above are
-            // the message). Clears when the message is sent or cancelled.
+            // During the review countdown, show a simple timer line just below the text block (no big
+            // box — the words above are the message). Clears when the message is sent or cancelled.
             if (pendingActive && !capturing) {
                 final int seconds = SttController.getPendingSecondsRemaining();
                 final String timerLine = "Sending in " + seconds + "s — hold key to redo, tap to cancel";
-                final int timerY = barY + BAR_HEIGHT + 4;
+                // Sit just below the text block's bottom (same percentage anchor as the text).
+                final int timerY = (int) (graphics.guiHeight() * TEXT_BOTTOM_PERCENT) + 4;
                 graphics.text(mc.font, timerLine, centerX - mc.font.width(timerLine) / 2, timerY, 0xFFAAAAAA);
             }
 
@@ -148,16 +154,20 @@ public final class SttIndicator {
 
         /**
          * Draws the transcription text (the live partial while speaking, or the pending message
-         * during the review countdown) above the bar area. Wraps long text onto multiple lines and
-         * anchors the block so its BOTTOM sits just above the bar (grows upward as it wraps).
+         * during the review countdown). Wraps long text onto multiple lines and positions the block
+         * at a fixed PERCENTAGE of the screen height (well above the hotbar/XP area) so it never
+         * overlaps the hotbar regardless of screen size. The block's BOTTOM sits at
+         * {@code TEXT_BOTTOM_PERCENT} of the screen height and grows upward as it wraps.
          */
         private void drawTranscriptionText(final GuiGraphicsExtractor graphics, final Minecraft mc,
                                            final int centerX, final int barY, final String text) {
             final java.util.List<String> lines = wrapText(mc.font, text, MAX_TEXT_WIDTH);
             final int lineHeight = 10;
             final int totalHeight = lines.size() * lineHeight;
-            // Anchor the block so its BOTTOM sits just above the bar (grows upward as it wraps).
-            int textY = barY - 6 - totalHeight;
+            // Position the block's bottom at a fixed percentage of the screen height (comfortably
+            // above the hotbar/XP area), instead of anchoring to the bar near the bottom.
+            final int bottomY = (int) (graphics.guiHeight() * TEXT_BOTTOM_PERCENT);
+            int textY = bottomY - totalHeight;
             // Backdrop sized to the widest line.
             int maxWidth = 0;
             for (final String line : lines) {
