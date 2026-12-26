@@ -209,9 +209,16 @@ public final class OsTts {
             activeCompanionId = null;
             return;
         }
+        // Capture the camera's forward/up vectors for correct 3D panning (so "left/right" matches
+        // where you're actually looking).
+        final net.minecraft.client.Camera camera = mc.gameRenderer.mainCamera();
+        final org.joml.Vector3fc forward = camera.forwardVector();
+        final org.joml.Vector3fc up = camera.upVector();
         OpenAlPositionalPlayer.updatePosition(
             companion.getX(), companion.getY(), companion.getZ(),
-            mc.player.getX(), mc.player.getY(), mc.player.getZ());
+            mc.player.getX(), mc.player.getY(), mc.player.getZ(),
+            new float[]{forward.x(), forward.y(), forward.z()},
+            new float[]{up.x(), up.y(), up.z()});
     }
 
     /** Whether TTS is currently speaking. */
