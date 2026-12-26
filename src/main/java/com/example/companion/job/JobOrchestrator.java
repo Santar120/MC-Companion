@@ -34,6 +34,17 @@ public final class JobOrchestrator {
         final Job previous = state.getCurrentJob();
         state.setCurrentJob(job);
 
+        // Clear any lingering sprint flag on the brain (set by the follow job while chasing). The
+        // flag is transient, but without this a companion switched away from follow mid-sprint
+        // would keep the sprint state (speed boost + dust particles) into the next job.
+        if (companion.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            final net.minecraft.world.entity.Mob brain =
+                com.example.companion.CompanionManager.findLinkedBrain(serverLevel, companion.getUUID());
+            if (brain != null) {
+                brain.setSprinting(false);
+            }
+        }
+
         // Persist the current job so it survives rejoin (saved to the companion's memory.json).
         if (companion.level().getServer() != null) {
             com.example.companion.CompanionMemory.saveJob(companion.level().getServer(),

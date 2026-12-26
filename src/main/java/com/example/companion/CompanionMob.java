@@ -116,6 +116,14 @@ public class CompanionMob extends Mob {
     }
 
     @Override
+    public boolean canSpawnSprintParticle() {
+        // The invisible brain shouldn't emit sprint dust — the linked Mannequin (the visible face)
+        // syncs the sprint flag and emits the dust at its feet instead. Without this, both entities
+        // (at the same position) would double the particles.
+        return false;
+    }
+
+    @Override
     public void push(final double x, final double y, final double z) {
         // No-op — the Mannequin handles pushing.
     }
@@ -194,6 +202,10 @@ public class CompanionMob extends Mob {
         mannequin.setAirSupply(this.getAirSupply());
         // Sync health (so damage is reflected on the visible Mannequin).
         mannequin.setHealth(this.getHealth());
+        // Sync the sprint flag (set by the follow job while chasing) so the visible Mannequin
+        // emits sprint dust at its feet. The flag is always explicitly cleared when the companion
+        // stops chasing, so it never lingers into an idle state.
+        mannequin.setSprinting(this.isSprinting());
     }
 
     /**

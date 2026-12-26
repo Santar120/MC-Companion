@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Auto-sprint while following** — the companion breaks into a sprint (with dust particles at its
+  feet) when you're running or when you get far enough apart that walking would visibly fall behind
+  (8+ blocks). It uses Minecraft's own sprint speed boost (1.3x), so it runs at the same relative
+  speed you do, and drops back to a walk as it closes in.
+
 ## [0.3.0] - 2026-12-26
 
 The **voice update** — push-to-talk speech-to-text input and text-to-speech output, including true

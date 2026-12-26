@@ -20,6 +20,12 @@ public final class FollowJob {
     private static final double FOLLOW_DISTANCE = 4.0;
     /** Distance (blocks) beyond which the companion starts walking toward the player. */
     private static final double START_FOLLOW_DISTANCE = 5.0;
+    /**
+     * Distance (blocks) beyond which the companion breaks into a sprint to catch up, even if the
+     * player is walking. The sprint flag applies the same 1.3x speed boost a player's sprint gives
+     * (a MOVEMENT_SPEED attribute modifier), so the companion visibly runs instead of walks.
+     */
+    private static final double SPRINT_CATCHUP_DISTANCE = 8.0;
     /** The player UUID to follow, or null to follow the nearest player. */
     private java.util.UUID followTarget;
 
@@ -36,6 +42,7 @@ public final class FollowJob {
     public String tick(final ServerLevel level, final Mannequin face, final net.minecraft.world.entity.Mob brain) {
         final Player target = resolveTarget(level, face);
         if (target == null) {
+            brain.setSprinting(false);
             return "waiting for a player to follow";
         }
 
@@ -43,12 +50,16 @@ public final class FollowJob {
         if (distance <= FOLLOW_DISTANCE) {
             // Close enough — stop moving and wait.
             brain.getNavigation().stop();
+            brain.setSprinting(false);
             face.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,
                 target.getEyePosition());
             return "following (close by " + target.getGameProfile().name() + ")";
         }
 
-        // Too far — pathfind toward the player. Re-path periodically or when the path is done.
+        // Too far — pathfind toward the player. Sprint when the player is running or the gap is
+        // wide enough that walking would visibly fall behind (catch-up sprint).
+        final boolean shouldSprint = target.isSprinting() || distance >= SPRINT_CATCHUP_DISTANCE;
+        brain.setSprinting(shouldSprint);
         if (distance >= START_FOLLOW_DISTANCE
             && (brain.getNavigation().isDone() || brain.getNavigation().getPath() == null)) {
             final Vec3 targetPos = target.position();
@@ -57,7 +68,8 @@ public final class FollowJob {
         // Face the player while moving.
         face.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,
             target.getEyePosition());
-        return "following " + target.getGameProfile().name() + " (" + String.format("%.0f", distance) + " blocks away)";
+        return "following " + target.getGameProfile().name() + " (" + String.format("%.0f", distance)
+            + " blocks away" + (shouldSprint ? ", sprinting" : "") + ")";
     }
 
     /** A short status for {@code view_job} (the live detail comes from ticking). */

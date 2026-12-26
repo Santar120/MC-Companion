@@ -548,7 +548,9 @@ public final class CompanionManager {
     }
 
     /** Finds the CompanionMob brain linked to the given companion UUID, or null. */
-    private static net.minecraft.world.entity.Mob findLinkedBrain(final ServerLevel level, final UUID companionUuid) {
+    /** Finds the invisible "brain" Mob linked to a companion's Mannequin (public: the job
+     *  orchestrator uses this to reset transient brain state, e.g. the sprint flag, on job switch). */
+    public static net.minecraft.world.entity.Mob findLinkedBrain(final ServerLevel level, final UUID companionUuid) {
         for (final net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
             if (entity instanceof CompanionMob mob
                     && mob.getLinkedMannequinUuid() != null

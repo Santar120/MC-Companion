@@ -48,7 +48,7 @@ or swings a pickaxe — the code does that.
 ## Features
 
 **11 autonomous jobs** (each runs reliably once set; the LLM only chooses):
-- **Follow** — trails the player, keeps distance
+- **Follow** — trails the player, keeps distance; auto-sprints when you run or get far apart
 - **Guard** — proactive defense (fights hostiles, avoids creepers)
 - **Fish** — walks to water, casts, reels, deposits to a chest
 - **Farm** — plants/harvests/replants at the farm, fills the chest
