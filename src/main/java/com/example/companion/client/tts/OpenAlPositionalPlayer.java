@@ -76,8 +76,16 @@ final class OpenAlPositionalPlayer {
                     new float[]{lookX, lookY, lookZ, upX, upY, upZ});
                 AL10.alSourceStop(sourceId);
                 AL10.alSourcePlay(sourceId);
+                // Diagnostics: report the source state + any OpenAL error after playing.
+                final int state = AL10.alGetSourcei(sourceId, AL10.AL_SOURCE_STATE);
+                LOGGER.info("TTS: alSourcePlay called — source state={} (1=INITIAL,2=PLAYING,4=STOPPED,5=PAUSED), bufferId={}, sourceId={}",
+                    state, bufferId, sourceId);
+                final int err = org.lwjgl.openal.ALC10.alcGetError(OpenAlContext.getDevice());
+                if (err != 0) {
+                    LOGGER.info("TTS: OpenAL/ALC error after play: {}", err);
+                }
             } catch (final Throwable t) {
-                LOGGER.debug("TTS: positional playback failed: {}", t.getMessage());
+                LOGGER.info("TTS: positional playback failed: {}", t.toString());
             }
         });
     }

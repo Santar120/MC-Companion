@@ -92,6 +92,11 @@ final class OpenAlContext {
         return initialized && !failed;
     }
 
+    /** The OpenAL device handle (for error checking). */
+    static long getDevice() {
+        return device;
+    }
+
     /**
      * Runs the given OpenAL work on the dedicated executor thread with our context bound to it.
      * All OpenAL calls MUST go through this so they're serialized on one thread and never race with
