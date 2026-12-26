@@ -57,6 +57,9 @@ All notable changes to this project will be documented in this file.
   water→land edge (it used to stall swimming into the ledge). Uses the pathfinder's own built-in
   stuck detector (`isStuck()`) and gives a single small hop (with a cooldown) rather than fighting
   the pathfinder, so there's no weird back-and-forth.
+- **`/dm` direct messages** — privately message a companion with `/dm <name> <message>`; the reply
+  comes back as a **DM only you see** (not a public speech bubble), and it works at **any distance**
+  (no hearing limit). Nearby public chat still works as before — `/dm` is the explicit private option.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and
   works (faster when sprinting or working a job). It eats food from its inventory automatically when
   hungry. It will **never starve to death** — at 0 hunger it just moves slower (slowness effect) and

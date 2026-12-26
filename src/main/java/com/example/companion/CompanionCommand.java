@@ -58,6 +58,77 @@ public final class CompanionCommand {
                     .executes(CompanionCommand::setSkin)));
     }
 
+    /**
+     * Registers the {@code /dm <companion name> <message>} command: privately message a companion
+     * (the reply comes back as a DM only you see), at any distance. Registered separately from
+     * {@code /companion} so it's a short, easy-to-type command.
+     */
+    public static void registerDmCommand(final FMLJavaModLoadingContext context) {
+        RegisterCommandsEvent.BUS.addListener(event ->
+            event.getDispatcher().register(Commands.literal("dm")
+                .then(Commands.argument("name", StringArgument.word())
+                    .then(Commands.argument("message", StringArgument.greedyString())
+                        .executes(CompanionCommand::directMessage)))));
+    }
+
+    /** {@code /dm <name> <message>} — privately message a companion (reply is a DM to the sender). */
+    private static int directMessage(final CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        final CommandSourceStack source = ctx.getSource();
+        final String name = StringArgument.getString(ctx, "name");
+        final String message = StringArgument.getString(ctx, "message");
+
+        final net.minecraft.world.entity.Entity executor = source.getEntity();
+        if (executor == null) {
+            throw new SimpleCommandExceptionType(Component.literal("Must be run by a player.")).create();
+        }
+        final net.minecraft.server.level.ServerPlayer player =
+            (net.minecraft.server.level.ServerPlayer) executor;
+
+        // Find the companion by name (case-insensitive); fall back to the nearest companion if no
+        // name matches, so "/dm hello" still works when there's one companion.
+        Mannequin target = null;
+        Mannequin nearest = null;
+        double nearestDist = Double.MAX_VALUE;
+        final AABB area = executor.getBoundingBox().inflate(256.0, 256.0, 256.0);
+        for (final net.minecraft.world.entity.Entity entity : executor.level().getEntities(
+                executor, area, e -> !e.isRemoved() && e.isAlive())) {
+            if (entity instanceof Mannequin mannequin
+                    && CompanionManager.getState(mannequin.getUUID()) != null) {
+                final String companionName = mannequin.getCustomName() != null
+                    ? mannequin.getCustomName().getString() : "";
+                if (companionName.equalsIgnoreCase(name)) {
+                    target = mannequin;
+                    break; // Exact name match — use it.
+                }
+                final double dist = executor.distanceToSqr(mannequin);
+                if (dist < nearestDist) {
+                    nearestDist = dist;
+                    nearest = mannequin;
+                }
+            }
+        }
+        if (target == null) {
+            target = nearest; // No exact name match — use the nearest companion.
+        }
+        if (target == null) {
+            throw new SimpleCommandExceptionType(
+                Component.literal("No companion named '" + name + "' found (and no companion nearby)."))
+                .create();
+        }
+        final Mannequin finalTarget = target; // effectively-final for the lambda below
+
+        final boolean started = CompanionManager.sendDirectMessage(
+            source.getServer(), player, finalTarget, message);
+        if (!started) {
+            throw new SimpleCommandExceptionType(
+                Component.literal("That companion is busy — try again in a moment.")).create();
+        }
+        source.sendSuccess(() -> Component.literal("Sent a DM to " +
+            (finalTarget.getCustomName() != null ? finalTarget.getCustomName().getString() : "the companion")
+            + ". They'll reply privately."), true);
+        return 1;
+    }
+
     /** Sets the companion's skin username (online mode fetches that player's skin from Mojang). */
     private static int setSkin(final CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         final CommandSourceStack source = ctx.getSource();

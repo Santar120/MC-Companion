@@ -118,6 +118,8 @@ public final class CompanionManager {
 
         // /companion command (spawn + personality customization; kept for debugging/creative).
         CompanionCommand.register(context);
+        // /dm <name> <message> command (privately message a companion at any distance).
+        CompanionCommand.registerDmCommand(context);
 
         LOGGER.info("Companion manager registered");
     }
@@ -328,6 +330,38 @@ public final class CompanionManager {
             });
             break; // One companion responds to a given chat message.
         }
+    }
+
+    /**
+     * Triggers a <b>direct message</b> turn: the companion replies <b>privately to the given player</b>
+     * (only they see it), regardless of distance. Used by the {@code /dm} command. Unlike {@link
+     * #onServerChat}, there's no hearing-range check — a DM reaches the companion from anywhere.
+     *
+     * @return true if the DM turn was started, false if the companion is busy or not found.
+     */
+    public static boolean sendDirectMessage(final MinecraftServer server, final ServerPlayer sender,
+                                            final Mannequin companion, final String message) {
+        final CompanionState state = STATES.get(companion.getUUID());
+        if (state == null || state.agentBusy) {
+            return false; // Not tracked, or already thinking.
+        }
+        final String prompt = sender.getGameProfile().name() + ": " + message;
+        state.agentBusy = true;
+        state.ticksSinceLastTurn = 0;
+        net.minecraft.util.Util.backgroundExecutor().execute(() -> {
+            try {
+                final CompanionAgent agent = new CompanionAgent(server, companion, state,
+                    new com.example.companion.llm.LlmClient());
+                // Mark this turn as a DM so the companion's reply goes privately to the sender.
+                agent.setDmRecipient(sender.getUUID());
+                agent.runTurn(prompt);
+            } catch (final Exception e) {
+                LOGGER.error("DM turn failed for companion {}", companion.getUUID(), e);
+            } finally {
+                state.agentBusy = false;
+            }
+        });
+        return true;
     }
 
     /** Finds a companion (Mannequin face) by UUID across all levels, or null. */

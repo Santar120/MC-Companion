@@ -43,12 +43,28 @@ public final class CompanionAgent {
      */
     private String pendingSightImage;
 
+    /**
+     * When set (a player UUID), this turn is a <b>direct message</b>: anything the companion "says"
+     * during the turn is sent <b>privately to that player</b> (a true DM only they see) instead of
+     * being broadcast as a public speech bubble / chat. Set via {@link #setDmRecipient} for turns
+     * triggered by the {@code /dm} command. Null = normal public behavior.
+     */
+    private java.util.UUID dmRecipient;
+
     public CompanionAgent(final MinecraftServer server, final Mannequin companion,
                           final CompanionState state, final LlmClient llmClient) {
         this.server = server;
         this.companion = companion;
         this.state = state;
         this.llmClient = llmClient;
+    }
+
+    /**
+     * Marks this turn as a direct message to the given player: the companion's {@code say} output
+     * during this turn is sent privately to them (only they see it) instead of broadcast publicly.
+     */
+    public void setDmRecipient(final java.util.UUID playerUuid) {
+        this.dmRecipient = playerUuid;
     }
 
     /**
@@ -209,6 +225,19 @@ public final class CompanionAgent {
                     // spans the whole pipeline (LLM processing AND up to the moment it talks), not just
                     // the model's response.
                     CompanionSpeechPacket.sendThinking(companion, false);
+
+                    // DM mode: this turn was triggered by /dm — send the reply PRIVATELY to the
+                    // recipient (only they see it), not as a public bubble/chat.
+                    if (dmRecipient != null) {
+                        final net.minecraft.server.level.ServerPlayer recipient =
+                            srv.getPlayerList().getPlayer(dmRecipient);
+                        if (recipient != null) {
+                            recipient.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                                "[" + speakerName + " → you] " + finalMessage));
+                        }
+                        return; // DM sent privately — don't also broadcast publicly.
+                    }
+
                     if (bubbles) {
                         // Send the bubble to nearby players; the CLIENT fades it by distance (so it's
                         // "quieter" farther away). Send within a generous range so the fade is visible;
