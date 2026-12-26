@@ -8,7 +8,7 @@ plugins {
 // SINGLE SOURCE OF TRUTH for the mod version. Bump this one number and everything else
 // (the jar name and mods.toml) follows automatically.
 //   MAJOR.MINOR.PATCH  (semantic versioning)
-version = '0.1.0'
+version = '0.2.0'
 group = 'com.example.companion'
 
 // Mojang ships Java 25 to end users in 26.1+, so this mod targets Java 25.
