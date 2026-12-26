@@ -75,6 +75,9 @@ All notable changes to this project will be documented in this file.
   choose to reply **publicly** (`say`, a speech bubble) or **privately** (`whisper`, only you see it)
   based on context — e.g. it'll whisper when confirming a secret or sharing something personal, even
   if you asked publicly. Pairs with the personality-driven secret-keeping.
+- **Push-to-talk no longer triggers while typing** — the mic/indicator no longer lights up when you
+  have a screen open (chat, inventory, pause menu), so typing a letter that happens to be your
+  push-to-talk key won't accidentally start a recording.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and
   works (faster when sprinting or working a job). It eats food from its inventory automatically when
   hungry. It will **never starve to death** — at 0 hunger it just moves slower (slowness effect) and

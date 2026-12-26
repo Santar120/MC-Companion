@@ -72,6 +72,16 @@ public final class SttController {
             return; // Not in a world.
         }
 
+        // Safety: don't TRIGGER push-to-talk while a screen is open (chat, inventory, pause menu,
+        // etc.). Without this, typing in chat — e.g. typing a letter that happens to be the
+        // push-to-talk key — would light up the mic/indicator. (If a capture is already in progress
+        // from before the screen opened, we let the normal release logic finish it rather than
+        // orphaning the capture.) Reset keyWasDown so the key state is clean when the screen closes.
+        if (mc.gui.screen() != null && !MicCapture.isCapturing()) {
+            keyWasDown = false;
+            return;
+        }
+
         final boolean keyDown = isPushToTalkKeyDown(mc);
 
         // Handle the delayed-send review window (if a message is pending preview). If the review
