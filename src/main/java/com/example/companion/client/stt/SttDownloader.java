@@ -178,18 +178,35 @@ public final class SttDownloader {
         }
         try {
             final Path zipPath = sttDir().resolve(modelZipName);
+            final Path target = modelDir(language, tier);
+            Files.createDirectories(target.getParent());
+
+            // Download if the zip isn't present. If a PREVIOUS download was interrupted (partial zip),
+            // the extraction below will fail — so on failure we delete the bad zip and re-download once.
             if (!Files.exists(zipPath)) {
                 LOGGER.info("STT: downloading model {} ...", modelZipName);
                 downloadProgress = 0.0; // reset progress for the new download
                 download(VOSK_MODELS_BASE + "/" + modelZipName, zipPath);
             }
-            final Path target = modelDir(language, tier);
-            Files.createDirectories(target.getParent());
-            LOGGER.info("STT: extracting model to {} ...", target);
-            extractZip(zipPath, target);
-            Files.deleteIfExists(zipPath);
-            LOGGER.info("STT: model ready");
-            return isModelDownloaded(language, tier);
+
+            try {
+                LOGGER.info("STT: extracting model to {} ...", target);
+                extractZip(zipPath, target);
+                Files.deleteIfExists(zipPath);
+                LOGGER.info("STT: model ready");
+                return isModelDownloaded(language, tier);
+            } catch (final Exception extractError) {
+                // The zip is likely incomplete (interrupted download) — delete it and re-download once.
+                LOGGER.warn("STT: extraction failed (incomplete zip?) — re-downloading: {}", extractError.getMessage());
+                Files.deleteIfExists(zipPath);
+                downloadProgress = 0.0;
+                download(VOSK_MODELS_BASE + "/" + modelZipName, zipPath);
+                LOGGER.info("STT: extracting model to {} ...", target);
+                extractZip(zipPath, target);
+                Files.deleteIfExists(zipPath);
+                LOGGER.info("STT: model ready");
+                return isModelDownloaded(language, tier);
+            }
         } catch (final Exception e) {
             LOGGER.error("STT: failed to download model for '{}'", language, e);
             return false;

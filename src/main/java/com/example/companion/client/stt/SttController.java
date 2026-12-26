@@ -34,6 +34,14 @@ public final class SttController {
     /** Whether the key was tapped (pressed + released quickly) to cancel the pending preview. */
     private static boolean cancelTap = false;
 
+    // ---- Double-tap-to-send ----
+    /** Window (ms) in which a second tap counts as a double-tap (sends immediately). */
+    private static final long DOUBLE_TAP_WINDOW_MS = 350;
+    /** Whether we're waiting to see if a first tap becomes a double-tap (send) or stays a cancel. */
+    private static boolean awaitingDoubleTap = false;
+    /** When the first tap happened (ms), for the double-tap window. */
+    private static long firstTapTime = 0L;
+
     private SttController() {}
 
     /**
@@ -96,23 +104,56 @@ public final class SttController {
         if (pendingMessage == null) {
             return;
         }
-        final long elapsed = System.currentTimeMillis() - pendingSince;
+        final long now = System.currentTimeMillis();
+        final long elapsed = now - pendingSince;
         final long delayMs = Math.max(1, CompanionConfig.STT_DELAY_SECONDS.get()) * 1000L;
 
+        // If we're waiting to see whether a single tap becomes a double-tap, resolve it now.
+        if (awaitingDoubleTap) {
+            if (now - firstTapTime >= DOUBLE_TAP_WINDOW_MS) {
+                // No second tap — treat the first tap as a cancel.
+                awaitingDoubleTap = false;
+                LOGGER.info("STT: preview cancelled by tap");
+                pendingMessage = null;
+            }
+            // Still within the double-tap window — keep waiting (don't cancel yet).
+            // (A second press is handled below.)
+            if (elapsed >= delayMs) {
+                // The review timer also elapsed — send it.
+                awaitingDoubleTap = false;
+                final String message = pendingMessage;
+                pendingMessage = null;
+                sendToServer(message);
+            }
+            return;
+        }
+
         if (keyDown && !keyWasDown) {
+            // Second tap within the double-tap window — send the pending message immediately.
+            if (awaitingDoubleTap && (now - firstTapTime) < DOUBLE_TAP_WINDOW_MS) {
+                awaitingDoubleTap = false;
+                final String message = pendingMessage;
+                pendingMessage = null;
+                LOGGER.info("STT: double-tap — sending now");
+                sendToServer(message);
+                return;
+            }
             // Key pressed while a preview is pending. Remember it so we can tell tap vs. hold on
-            // release. A tap (released quickly) cancels; a hold overwrites via the capture flow.
+            // release. A tap (released quickly) may cancel OR be the first of a double-tap-to-send;
+            // a hold overwrites via the capture flow.
             cancelTap = true;
             return;
         }
         if (!keyDown && cancelTap) {
             // Key released after a press during preview — decide tap vs. hold.
             cancelTap = false;
-            final long heldMs = System.currentTimeMillis() - pressTime;
+            final long heldMs = now - pressTime;
             if (heldMs < 300) {
-                // Quick tap — cancel the pending message.
-                LOGGER.info("STT: preview cancelled by tap");
-                pendingMessage = null;
+                // Quick tap. Start the double-tap window: if a second tap comes within the window,
+                // send now; otherwise cancel (resolved above on the next ticks).
+                awaitingDoubleTap = true;
+                firstTapTime = now;
+                LOGGER.info("STT: first tap — waiting for a possible second tap to send (or cancel)");
                 return;
             }
             // Held — the new utterance will replace the pending message when it transcribes.
