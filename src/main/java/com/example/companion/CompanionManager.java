@@ -320,6 +320,21 @@ public final class CompanionManager {
         }
     }
 
+    /**
+     * Whether the world already has a companion (a Mannequin with companion memory). Used to avoid
+     * auto-spawning a duplicate on resume (the saved companion is restored by the periodic scan).
+     */
+    private static boolean worldHasCompanion(final MinecraftServer server) {
+        for (final ServerLevel level : server.getAllLevels()) {
+            for (final net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+                if (entity instanceof Mannequin mannequin && hasCompanionMemory(server, mannequin.getUUID())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Whether a companion memory directory exists for the given UUID. */
     private static boolean hasCompanionMemory(final MinecraftServer server, final UUID uuid) {
         final java.nio.file.Path dir = server.getWorldPath(
@@ -521,6 +536,13 @@ public final class CompanionManager {
         }
         final MinecraftServer server = player.level().getServer();
         if (server == null) {
+            return;
+        }
+
+        // Don't spawn a duplicate if the world already has a companion (e.g. on resume, the saved
+        // companion is restored from memory by the periodic scan, which also sends its LoadSkin).
+        // Only auto-spawn if no companion exists in the world yet.
+        if (worldHasCompanion(server)) {
             return;
         }
 
