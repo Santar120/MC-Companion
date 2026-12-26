@@ -26,7 +26,11 @@ import org.slf4j.LoggerFactory;
 public final class SttDownloader {
     private static final Logger LOGGER = LoggerFactory.getLogger(SttDownloader.class);
 
-    private static final String VOSK_VERSION = "0.3.45";
+    // NOTE: pinned to 0.3.38 on purpose. The 0.3.45 release has a packaging bug — its Java
+    // bindings call vosk_recognizer_set_grm, which is NOT present in its own bundled native lib,
+    // causing an UnsatisfiedLinkError on Model construction. 0.3.38's bindings match its native
+    // lib exactly (verified via nm), so it works. Do not bump to 0.3.45 until that is fixed.
+    private static final String VOSK_VERSION = "0.3.38";
     private static final String JNA_VERSION = "5.14.0";
     private static final String MAVEN_CENTRAL = "https://repo1.maven.org/maven2";
     private static final String VOSK_MODELS_BASE = "https://alphacephei.com/vosk/models";
