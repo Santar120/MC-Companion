@@ -68,14 +68,31 @@ final class OpenAlContext {
                 failed = true;
                 return false;
             }
-            // 4. Build the capabilities (this also makes the context current on THIS thread).
-            alCapabilities = AL.createCapabilities(ALC.createCapabilities(device));
-            // 5. Create the dedicated single-thread executor for all OpenAL work.
+            // 4. Create the dedicated single-thread executor for all OpenAL work FIRST, so we can
+            //    build the capabilities ON that thread (LWJGL binds the OpenAL function pointers to
+            //    the thread that calls createCapabilities; building them on the render thread and
+            //    using them on the executor thread caused invalid source/buffer operations).
             executor = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
                 final Thread t = new Thread(r, "Companion-TTS-OpenAL");
                 t.setDaemon(true);
                 return t;
             });
+            // 5. Build the capabilities ON the executor thread (bind context + capabilities there).
+            final java.util.concurrent.CompletableFuture<Boolean> capsReady =
+                java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    if (!EXTThreadLocalContext.alcSetThreadContext(context)) {
+                        LOGGER.warn("TTS: could not bind OpenAL context on the audio thread");
+                        return false;
+                    }
+                    alCapabilities = AL.createCapabilities(ALC.createCapabilities(device));
+                    // Leave the context bound on this thread for subsequent runInContext calls.
+                    return true;
+                }, executor);
+            if (!capsReady.get()) {
+                cleanup();
+                failed = true;
+                return false;
+            }
             initialized = true;
             // Log the device name + any ALC error so we can confirm it's a real, working device.
             final String deviceName = ALC10.alcGetString(device, ALC10.ALC_DEVICE_SPECIFIER);
