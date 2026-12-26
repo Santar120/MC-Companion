@@ -323,6 +323,9 @@ public final class CompanionManager {
                     continue;
                 }
                 final UUID uuid = mannequin.getUUID();
+                // Hide the default "NPC" description line on any companion Mannequin (fixes existing
+                // companions spawned before the fix; the reflection sets it on the live entity).
+                hideMannequinDescription(mannequin);
                 if (STATES.containsKey(uuid)) {
                     continue; // Already tracked.
                 }
@@ -675,6 +678,7 @@ public final class CompanionManager {
         revived.setUUID(uuid);
         revived.setCustomName(dead.getCustomName());
         revived.setCustomNameVisible(true);
+        hideMannequinDescription(revived); // hide the default "NPC" description line
         revived.absSnapTo(safePos.getX() + 0.5, safePos.getY(), safePos.getZ() + 0.5, dead.getYRot(), 0.0F);
         revived.setHealth(revived.getMaxHealth());
 
@@ -716,6 +720,23 @@ public final class CompanionManager {
      * @return the spawned Mannequin (the "face"), or {@code null} if the entities could not be
      *         added to the world (e.g. duplicate UUID or already-removed entity).
      */
+    /**
+     * Hides the Mannequin's default "NPC" description line (the second line vanilla renders below the
+     * nametag). The {@code setHideDescription(boolean)} method is private in the Mannequin class, so we
+     * invoke it reflectively. Best-effort: if reflection fails (e.g. mappings change), the description
+     * just stays visible — not fatal.
+     */
+    private static void hideMannequinDescription(final Mannequin mannequin) {
+        try {
+            final java.lang.reflect.Method m = mannequin.getClass()
+                .getDeclaredMethod("setHideDescription", boolean.class);
+            m.setAccessible(true);
+            m.invoke(mannequin, true);
+        } catch (final Exception e) {
+            LOGGER.debug("Companion: could not hide the mannequin's NPC description: {}", e.getMessage());
+        }
+    }
+
     public static Mannequin spawnCompanion(final Level level, final String name, final Vec3 position,
                                            final float yaw, final String personality) {
         // Create the CompanionMob "brain" entity (invisible, does all the navigation work).
@@ -735,6 +756,9 @@ public final class CompanionManager {
         final Mannequin mannequin = new Mannequin(EntityTypes.MANNEQUIN, level);
         mannequin.setCustomName(net.minecraft.network.chat.Component.literal(name));
         mannequin.setCustomNameVisible(true);
+        // Vanilla shows a default "NPC" description line below the nametag for Mannequins; hide it so
+        // only the companion's name shows (the description setter is private, so use reflection).
+        hideMannequinDescription(mannequin);
         mannequin.absSnapTo(position.x, position.y, position.z, yaw, 0.0F);
 
         // Apply the skin profile (online username skin, or local/default). Online mode resolves the
