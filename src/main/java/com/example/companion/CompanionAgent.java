@@ -193,22 +193,35 @@ public final class CompanionAgent {
                 if (message == null || message.isBlank()) {
                     yield "Error: 'say' requires a non-empty 'message'.";
                 }
-                // Speech bubbles ON -> overhead bubble; OFF -> paste into chat instead.
+                // Speech bubbles ON -> overhead bubble for nearby players; players too far away (or
+                // bubbles OFF) get the message in chat instead, so nothing is ever lost.
                 final String finalMessage = message;
                 final boolean bubbles = Boolean.TRUE.equals(CompanionConfig.SPEECH_BUBBLES.get());
+                final int bubbleRange = CompanionConfig.SPEECH_BUBBLE_RANGE.get();
                 server.execute(() -> {
+                    final String speakerName = companion.getCustomName() != null
+                        ? companion.getCustomName().getString() : "Companion";
+                    final net.minecraft.server.MinecraftServer srv = companion.level().getServer();
+                    if (srv == null) {
+                        return;
+                    }
                     if (bubbles) {
-                        CompanionSpeechPacket.sendToTrackers(companion, finalMessage);
+                        // Send the bubble to nearby players; anyone farther than bubbleRange gets chat.
+                        final net.minecraft.world.phys.Vec3 companionPos = companion.position();
+                        for (final net.minecraft.server.level.ServerPlayer player : srv.getPlayerList().getPlayers()) {
+                            final double distSq = player.position().distanceToSqr(companionPos);
+                            if (distSq <= (double) bubbleRange * bubbleRange) {
+                                CompanionSpeechPacket.sendToPlayer(companion, player, finalMessage);
+                            } else {
+                                player.sendSystemMessage(
+                                    net.minecraft.network.chat.Component.literal("[" + speakerName + "] " + finalMessage));
+                            }
+                        }
                     } else {
                         // Bubbles off: broadcast the message to chat (prefixed with the name).
-                        final String speakerName = companion.getCustomName() != null
-                            ? companion.getCustomName().getString() : "Companion";
-                        final net.minecraft.server.MinecraftServer srv = companion.level().getServer();
-                        if (srv != null) {
-                            srv.getPlayerList().broadcastSystemMessage(
-                                net.minecraft.network.chat.Component.literal("[" + speakerName + "] " + finalMessage),
-                                false);
-                        }
+                        srv.getPlayerList().broadcastSystemMessage(
+                            net.minecraft.network.chat.Component.literal("[" + speakerName + "] " + finalMessage),
+                            false);
                     }
                 });
                 yield "Said: " + message;

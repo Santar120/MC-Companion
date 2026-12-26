@@ -123,6 +123,19 @@ public final class CompanionSpeechPacket {
         }
     }
 
+    /** Sends a speech packet to one specific player (used for proximity-based bubble routing). */
+    public static void sendToPlayer(final net.minecraft.world.entity.Entity entity,
+                                    final net.minecraft.server.level.ServerPlayer player, final String message) {
+        if (channel == null) {
+            return;
+        }
+        try {
+            channel.send(new Speech(entity.getUUID(), message), PacketDistributor.PLAYER.with(player));
+        } catch (final RuntimeException e) {
+            LOGGER.warn("Failed to send speech packet: {}", e.getMessage());
+        }
+    }
+
     /**
      * Asks the client(s) tracking the given companion to capture a screenshot. Returns true if the
      * request was sent.
