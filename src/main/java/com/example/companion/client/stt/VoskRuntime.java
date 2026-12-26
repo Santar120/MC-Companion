@@ -27,6 +27,8 @@ public final class VoskRuntime {
     // Live (partial) transcription state, used by the on-screen listening indicator.
     private static Object liveRecognizer; // org.vosk.Recognizer, kept alive during a push-to-talk hold
     private static volatile String partialText = "";
+    /** Completed (finalized) words so far in the current utterance; combined with in-progress for display. */
+    private static volatile String completedText = "";
 
     private VoskRuntime() {}
 
@@ -162,10 +164,13 @@ public final class VoskRuntime {
     }
 
     /**
-     * Vosk's {@code getResult()}/{@code getFinalResult()} return a JSON string like
-     * {@code {"text": "hello"}} (or with extra fields). Extract just the {@code text} value so we
-     * send clean text to chat instead of raw JSON (raw JSON contains characters the chat rejects,
-     * which would kick the player). Falls back to the raw string if it isn't parseable JSON.
+     * Vosk's result methods return JSON. {@code getResult()}/{@code getFinalResult()} return
+     * {@code {"text": "hello"}}. {@code getPartialResult()} returns {@code {"partial": "...",
+     * "text": "..."}} where {@code partial} is the in-progress words and {@code text} is the
+     * completed words. Extract the clean words so we never show/send raw JSON (raw JSON contains
+     * characters the chat rejects, which would kick the player). For partial results, prefer the
+     * {@code partial} field (the live in-progress words); fall back to {@code text}. Falls back to
+     * the raw string if it isn't parseable JSON.
      */
     private static String extractText(final String raw) {
         if (raw == null || raw.isBlank()) {
@@ -173,11 +178,19 @@ public final class VoskRuntime {
         }
         try {
             final com.google.gson.JsonObject obj = com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
+            // For partial results, the in-progress words live in "partial"; for final results they're
+            // in "text". Prefer whichever is present and non-empty.
+            if (obj.has("partial")) {
+                final String partial = obj.get("partial").getAsString().trim();
+                if (!partial.isEmpty()) {
+                    return partial;
+                }
+            }
             if (obj.has("text")) {
                 return obj.get("text").getAsString().trim();
             }
         } catch (final Exception ignored) {
-            // Not JSON (or no text field) — fall through and return the raw string.
+            // Not JSON (or no text/partial field) — fall through and return the raw string.
         }
         return raw.trim();
     }
@@ -195,6 +208,7 @@ public final class VoskRuntime {
      */
     public static synchronized void startLive() {
         partialText = "";
+        completedText = "";
         if (model == null || classLoader == null) {
             return;
         }
@@ -223,21 +237,27 @@ public final class VoskRuntime {
             final Method acceptWaveForm = recognizerClass.getMethod("acceptWaveForm", byte[].class, int.class);
             final Method getPartial = recognizerClass.getMethod("getPartialResult");
             if ((Boolean) acceptWaveForm.invoke(recognizer, pcmAudio, pcmAudio.length)) {
-                // A complete result is ready. getResult() returns JSON like {"text": "..."} — extract
-                // the clean text, append it to the running transcript (so multi-sentence speech
+                // A complete result is ready. getResult() returns JSON {"text": "..."} — extract the
+                // clean words, append them to the completed transcript (so multi-sentence speech
                 // accumulates instead of replacing), then reset the recognizer for the next phrase.
                 final Method getResult = recognizerClass.getMethod("getResult");
                 final String resultText = extractText((String) getResult.invoke(recognizer));
                 if (!resultText.isBlank()) {
-                    partialText = (partialText + " " + resultText).trim();
+                    completedText = (completedText + " " + resultText).trim();
                 }
                 final Method reset = recognizerClass.getMethod("reset");
                 reset.invoke(recognizer);
             } else {
-                // No complete result yet: show the in-progress partial. getPartialResult() also
-                // returns JSON — extract the clean text so we don't show raw JSON on screen.
+                // No complete result yet: getPartialResult() returns {"partial": "...", "text": "..."}.
+                // The "partial" field is the in-progress words. Show completed + in-progress so the
+                // live preview reads as one continuous transcript.
                 final String partialJson = (String) getPartial.invoke(recognizer);
-                partialText = extractText(partialJson);
+                final String inProgress = extractText(partialJson);
+                partialText = (completedText + " " + inProgress).trim();
+            }
+            // Keep partialText in sync with completedText when there's no in-progress speech yet.
+            if (partialText.isEmpty()) {
+                partialText = completedText;
             }
         } catch (final Exception e) {
             LOGGER.debug("STT: live feed failed", e);
@@ -253,5 +273,6 @@ public final class VoskRuntime {
     public static synchronized void stopLive() {
         liveRecognizer = null;
         partialText = "";
+        completedText = "";
     }
 }

@@ -141,7 +141,7 @@ public final class SttIndicator {
             final int centerX = graphics.guiWidth() / 2;
             final int seconds = SttController.getPendingSecondsRemaining();
 
-            final String messageLine = "\" " + pending + " \"";
+            final String messageLine = pending;
             final String hintLine = "Sending in " + seconds + "s — hold key to redo, tap to cancel";
 
             final int lineHeight = 10;
