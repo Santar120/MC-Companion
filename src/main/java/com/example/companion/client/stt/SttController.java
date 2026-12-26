@@ -59,8 +59,15 @@ public final class SttController {
 
         final boolean keyDown = isPushToTalkKeyDown(mc);
 
-        // Handle the delayed-send review window (if a message is pending preview).
-        handlePendingReview(keyDown);
+        // Handle the delayed-send review window (if a message is pending preview). If the review
+        // logic consumed this key event (tap/double-tap/hold during review), skip the normal capture
+        // flow so the key presses don't also start a new recording.
+        if (pendingMessage != null && handlePendingReview(keyDown)) {
+            // The review logic handled the key state; keep keyWasDown in sync so the next press/release
+            // is detected correctly, but don't start a new capture.
+            keyWasDown = keyDown;
+            return;
+        }
 
         if (keyDown && !keyWasDown) {
             // Key just pressed — start capturing (and ensure Vosk is ready).
@@ -96,76 +103,75 @@ public final class SttController {
      * Handles the delayed-send review window. While a message is pending preview:
      * <ul>
      *   <li>If the delay has elapsed, send it.</li>
-     *   <li>If the key is pressed again: a quick tap cancels the pending message; a hold (released
-     *       later) overwrites it with the new utterance (handled by the normal capture flow).</li>
+     *   <li>Double-tap the key (two taps within {@link #DOUBLE_TAP_WINDOW_MS}) — send immediately.</li>
+     *   <li>Single tap — cancel (after the double-tap window expires without a second tap).</li>
+     *   <li>Hold (released after {@code >= 300ms}) — overwrite with a new utterance (the normal
+     *       capture flow handles the new recording).</li>
      * </ul>
+     *
+     * @return true if this method consumed the key event (so the caller skips the normal capture
+     *         flow); false if the normal capture flow should run (e.g. a hold-to-redo).
      */
-    private static void handlePendingReview(final boolean keyDown) {
+    private static boolean handlePendingReview(final boolean keyDown) {
         if (pendingMessage == null) {
-            return;
+            return false;
         }
         final long now = System.currentTimeMillis();
         final long elapsed = now - pendingSince;
         final long delayMs = Math.max(1, CompanionConfig.STT_DELAY_SECONDS.get()) * 1000L;
 
-        // If we're waiting to see whether a single tap becomes a double-tap, resolve it now.
-        if (awaitingDoubleTap) {
-            if (now - firstTapTime >= DOUBLE_TAP_WINDOW_MS) {
-                // No second tap — treat the first tap as a cancel.
-                awaitingDoubleTap = false;
-                LOGGER.info("STT: preview cancelled by tap");
-                pendingMessage = null;
-            }
-            // Still within the double-tap window — keep waiting (don't cancel yet).
-            // (A second press is handled below.)
-            if (elapsed >= delayMs) {
-                // The review timer also elapsed — send it.
-                awaitingDoubleTap = false;
-                final String message = pendingMessage;
-                pendingMessage = null;
-                sendToServer(message);
-            }
-            return;
-        }
-
+        // Key just pressed during the review window.
         if (keyDown && !keyWasDown) {
-            // Second tap within the double-tap window — send the pending message immediately.
+            // If we're mid double-tap window, this press is the SECOND tap — send now.
             if (awaitingDoubleTap && (now - firstTapTime) < DOUBLE_TAP_WINDOW_MS) {
                 awaitingDoubleTap = false;
                 final String message = pendingMessage;
                 pendingMessage = null;
                 LOGGER.info("STT: double-tap — sending now");
                 sendToServer(message);
-                return;
+                return true;
             }
-            // Key pressed while a preview is pending. Remember it so we can tell tap vs. hold on
-            // release. A tap (released quickly) may cancel OR be the first of a double-tap-to-send;
-            // a hold overwrites via the capture flow.
+            // First interaction: remember the press so we can tell tap vs. hold on release.
             cancelTap = true;
-            return;
+            pressTime = now;
+            return true;
         }
+
+        // Resolve a pending double-tap window on key release / idle: if it expired without a second
+        // tap, cancel.
+        if (awaitingDoubleTap) {
+            if (now - firstTapTime >= DOUBLE_TAP_WINDOW_MS) {
+                awaitingDoubleTap = false;
+                LOGGER.info("STT: preview cancelled by tap");
+                pendingMessage = null;
+            }
+            return true;
+        }
+
+        // Key released after a press during the review window.
         if (!keyDown && cancelTap) {
-            // Key released after a press during preview — decide tap vs. hold.
             cancelTap = false;
             final long heldMs = now - pressTime;
             if (heldMs < 300) {
-                // Quick tap. Start the double-tap window: if a second tap comes within the window,
-                // send now; otherwise cancel (resolved above on the next ticks).
+                // Quick tap — start the double-tap window (second tap sends; expiry cancels).
                 awaitingDoubleTap = true;
                 firstTapTime = now;
                 LOGGER.info("STT: first tap — waiting for a possible second tap to send (or cancel)");
-                return;
+                return true;
             }
-            // Held — the new utterance will replace the pending message when it transcribes.
+            // Held — let the normal capture flow record a new utterance that overwrites the pending
+            // message. Don't consume; return false so the capture flow runs.
             pendingMessage = null;
-            return;
+            return false;
         }
+
+        // No key interaction — if the review timer elapsed, send.
         if (elapsed >= delayMs) {
-            // Delay elapsed — send the pending message.
             final String message = pendingMessage;
             pendingMessage = null;
             sendToServer(message);
         }
+        return false;
     }
 
     /** Whether the configured push-to-talk key is currently held. */
