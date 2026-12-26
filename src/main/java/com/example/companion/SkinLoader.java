@@ -52,10 +52,25 @@ public final class SkinLoader {
             return resolveOnlineProfile(server, name);
         }
         // Offline mode: the local skin (config/companion/skin.png) is loaded client-side as a GPU
-        // texture and swapped in via the PlayerSkinRenderCache mixin — no profile URL needed (and no
-        // authlib URL validation, which rejects non-Mojang domains). Return null so no profile URL is
-        // set; the mixin handles the local skin on the client.
-        return null;
+        // texture and swapped in via the PlayerSkinRenderCache mixin. We still set a profile whose
+        // gameProfile.id() equals the companion's entity UUID, so the mixin can identify the
+        // companion by UUID and swap in the local skin. No skin URL is needed (the mixin provides
+        // the texture), which also avoids authlib's URL validation.
+        return createOfflineProfile(companionUuid, name);
+    }
+
+    /**
+     * Creates a profile for offline mode whose gameProfile.id() equals the companion's entity UUID
+     * (so the mixin can match it). No skin URL/texture property — the mixin supplies the local skin.
+     */
+    private static ResolvableProfile createOfflineProfile(final UUID companionUuid, final String name) {
+        try {
+            final GameProfile profile = new GameProfile(companionUuid, name != null ? name : "Companion");
+            return ResolvableProfile.createResolved(profile);
+        } catch (final Exception e) {
+            LOGGER.warn("Failed to create offline skin profile", e);
+            return null;
+        }
     }
 
     /**
