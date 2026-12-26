@@ -725,6 +725,11 @@ public final class CompanionManager {
             return null;
         }
         brain.absSnapTo(position.x, position.y, position.z, yaw, 0.0F);
+        // The brain is invisible, but an invisible mob still shows a nametag — hide it so no stray
+        // label (e.g. "NPC") appears under the Mannequin's name. The Mannequin is the visible face.
+        brain.setCustomName(net.minecraft.network.chat.Component.empty());
+        brain.setCustomNameVisible(false);
+        brain.setSilent(true);
 
         // Create the Mannequin "face" entity (visible, renders as a player).
         final Mannequin mannequin = new Mannequin(EntityTypes.MANNEQUIN, level);
