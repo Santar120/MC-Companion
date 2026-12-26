@@ -564,6 +564,16 @@ enough that running several companions in parallel is feasible.
    endpoint, or local model) would cover all of these at once. We're curious which route the
    community actually gravitates toward before committing to a design.
 
+**The scale problem (and why "bring your own model" matters):** if a server has, say, 30 players
+each with their own companion, and they all share one API endpoint, the context window spins up and
+down per request — meaning each person waits ~5 minutes for their turn, and replies get extremely
+slow. The fix is **distributed inference**: if server admins allow custom NPCs, players can run
+their *own* models from their own computers (local LLMs), filling the compute gap and freeing up the
+shared endpoint for everyone else. So the winning design is likely **hybrid**: a shared pool for
+those who want it, plus "bring your own model/endpoint" for players who'd rather run their own
+compute. Either way, the per-companion profile system (above) is the flexible foundation that makes
+all of these topologies possible.
+
 **What it would take (rough):**
 - Per-companion state: each companion already has its own `CompanionAgent` + `CompanionState` +
   conversation memory, so the conversation layer is already per-companion. The main work is making
