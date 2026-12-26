@@ -33,6 +33,8 @@ public final class MicCapture {
     private static volatile float level = 0.0f;
     /** Running noise floor (quietest recent RMS), used to subtract ambient noise from the level. */
     private static volatile double noiseFloor = 0.0;
+    /** Last logged level, used to throttle the debug logging. */
+    private static float lastLoggedLevel = -1.0f;
 
     private MicCapture() {}
 
@@ -57,6 +59,7 @@ public final class MicCapture {
             buffer.clear();
             level = 0.0f;
             noiseFloor = 0.0;
+            lastLoggedLevel = -1.0f;
             capturing = true;
             captureThread = new Thread(() -> {
                 final byte[] chunk = new byte[BUFFER_CHUNK];
@@ -128,9 +131,10 @@ public final class MicCapture {
     }
 
     /**
-     * Computes a 0..1 activity level from a PCM chunk (RMS of 16-bit samples, scaled so normal
-     * speech reaches near full scale). Uses a noise floor so a quiet room reads ~0 and speech
-     * clearly lights the bar.
+     * Computes a 0..1 activity level from a PCM chunk (RMS of 16-bit samples). Uses a slowly-
+     * adapting noise floor so a quiet room reads ~0 and speech clearly lights the bar. The floor
+     * tracks the *minimum* recent RMS (so it settles to the quietest ambient level) and rises
+     * slowly if the room gets louder, so it never gets stuck below the current sound.
      */
     private static float computeLevel(final byte[] chunk, final int length) {
         double sumSquares = 0.0;
@@ -145,15 +149,22 @@ public final class MicCapture {
             return 0.0f;
         }
         final double rms = Math.sqrt(sumSquares / samples);
-        // Track a running noise floor (the quietest recent level) so we can subtract ambient noise.
-        noiseFloor = Math.min(noiseFloor * 0.999 + rms * 0.001, rms);
-        // Scale relative to the noise floor: speech is typically several times louder than the floor.
-        // Use a generous range so even moderate speech lights the bar clearly.
+        // Adapt the noise floor: snap down to a new quiet level quickly, rise slowly otherwise.
+        if (rms < noiseFloor) {
+            noiseFloor = rms; // got quieter — snap the floor down
+        } else {
+            noiseFloor = noiseFloor + (rms - noiseFloor) * 0.02; // got louder — rise slowly
+        }
+        // Scale relative to the noise floor. Speech is typically several times louder than the
+        // floor; use a generous range so even moderate speech lights the bar clearly.
         final double effective = rms - noiseFloor;
-        final float normalized = (float) (effective / 6000.0);
+        final float normalized = (float) (effective / 4000.0);
         final float result = Math.max(0.0f, Math.min(1.0f, normalized));
-        if (LOGGER.isDebugEnabled() && result > 0.05f) {
-            LOGGER.debug("STT: mic level rms={} floor={} -> {}", (int) rms, (int) noiseFloor, result);
+        level = result;
+        // Throttled logging: only log when the level changes meaningfully (avoids spam).
+        if (Math.abs(result - lastLoggedLevel) > 0.1f) {
+            lastLoggedLevel = result;
+            LOGGER.info("STT: mic level rms={} floor={} -> {}", (int) rms, (int) noiseFloor, String.format("%.2f", result));
         }
         return result;
     }
