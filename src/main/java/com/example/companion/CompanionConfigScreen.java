@@ -72,6 +72,7 @@ public final class CompanionConfigScreen extends Screen {
     private Button sttModelSizeButton;
     private Checkbox sttDelaySendBox;
     private EditBox sttDelaySecondsBox;
+    private EditBox sttTextPositionBox;
 
     /** Which page is currently shown: 0 = Settings, 1 = Spawn, 2 = Skin, 3 = Voice. */
     private int page = 0;
@@ -290,6 +291,9 @@ public final class CompanionConfigScreen extends Screen {
         y = this.row("Review delay (sec)", labelX, y,
             String.valueOf(CompanionConfig.STT_DELAY_SECONDS.get()), box -> this.sttDelaySecondsBox = box, fieldX);
 
+        y = this.row("Preview text position (%)", labelX, y,
+            String.valueOf(CompanionConfig.STT_TEXT_POSITION.get()), box -> this.sttTextPositionBox = box, fieldX);
+
         this.addFooterButtons(this.height - 24);
     }
 
@@ -506,6 +510,7 @@ public final class CompanionConfigScreen extends Screen {
                 CompanionConfig.STT_DELAY_SEND.set(this.sttDelaySendBox.selected());
             }
             setInt(CompanionConfig.STT_DELAY_SECONDS, this.sttDelaySecondsBox, 1, 30);
+            setInt(CompanionConfig.STT_TEXT_POSITION, this.sttTextPositionBox, 10, 95);
         }
     }
 

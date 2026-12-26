@@ -53,6 +53,7 @@ public final class CompanionConfig {
     public static final ForgeConfigSpec.ConfigValue<String> STT_MODEL_SIZE;
     public static final ForgeConfigSpec.ConfigValue<Boolean> STT_DELAY_SEND;
     public static final ForgeConfigSpec.ConfigValue<Integer> STT_DELAY_SECONDS;
+    public static final ForgeConfigSpec.ConfigValue<Integer> STT_TEXT_POSITION;
 
     static {
         final ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -154,6 +155,9 @@ public final class CompanionConfig {
         STT_DELAY_SECONDS = builder
             .comment("How many seconds the message preview is shown before sending (only used when delay_send is true). Default 5.")
             .defineInRange("delay_seconds", 5, 1, 30);
+        STT_TEXT_POSITION = builder
+            .comment("Vertical position of the voice-input preview text, as a percent of the screen height (0=top, 100=bottom). Lower = higher on screen. Default 72 (comfortably above the hotbar).")
+            .defineInRange("text_position", 72, 10, 95);
 
         builder.pop();
         SPEC = builder.build();
