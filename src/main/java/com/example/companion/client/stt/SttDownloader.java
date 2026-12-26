@@ -64,8 +64,34 @@ public final class SttDownloader {
     }
 
     public static boolean isModelDownloaded(final String language) {
+        // The model zip extracts into a single nested folder (e.g. vosk-model-small-en-us-0.15/),
+        // so the actual model files live one level below the language directory.
         final Path dir = modelDir(language);
-        return Files.isDirectory(dir) && Files.exists(dir.resolve("conf").resolve("model.conf"));
+        if (!Files.isDirectory(dir)) {
+            return false;
+        }
+        try (final var stream = Files.list(dir)) {
+            return stream.anyMatch(p -> Files.exists(p.resolve("conf").resolve("model.conf")));
+        } catch (final IOException e) {
+            return false;
+        }
+    }
+
+    /** Returns the directory that actually contains the model files (the nested folder inside). */
+    public static Path modelRoot(final String language) {
+        final Path dir = modelDir(language);
+        try (final var stream = Files.list(dir)) {
+            final Path found = stream
+                .filter(p -> Files.isDirectory(p) && Files.exists(p.resolve("conf").resolve("model.conf")))
+                .findFirst()
+                .orElse(null);
+            if (found != null) {
+                return found;
+            }
+        } catch (final IOException ignored) {
+        }
+        // Fall back to the language dir itself (in case the model was placed flat).
+        return dir;
     }
 
     /** Downloads the Vosk + JNA jars (if not cached). Call from a background thread. */

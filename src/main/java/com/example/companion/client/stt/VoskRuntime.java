@@ -54,8 +54,11 @@ public final class VoskRuntime {
             if (model == null || !language.equals(loadedLanguage)) {
                 loadNativeAndModel(language);
             }
+            if (model == null) {
+                LOGGER.error("STT: Vosk model failed to load for language '{}'", language);
+            }
             return model != null;
-        } catch (final Exception e) {
+        } catch (final Throwable e) {
             LOGGER.error("STT: failed to initialize Vosk", e);
             failed = true;
             return false;
@@ -84,9 +87,10 @@ public final class VoskRuntime {
         // Also try loading the native lib directly.
         loadNativeLib(nativesDir);
 
-        // Reflectively create org.vosk.Model(modelPath).
+        // Reflectively create org.vosk.Model(modelPath). The model zip extracts into a nested
+        // folder, so point Vosk at the folder that actually contains conf/model.conf.
         final Class<?> modelClass = classLoader.loadClass("org.vosk.Model");
-        final Path modelPath = SttDownloader.modelDir(language);
+        final Path modelPath = SttDownloader.modelRoot(language);
         model = modelClass.getConstructor(String.class).newInstance(modelPath.toString());
         loadedLanguage = language;
         LOGGER.info("STT: Vosk model loaded for language '{}'", language);
