@@ -23,7 +23,9 @@ final class OpenAlPositionalPlayer {
     private static final Logger LOGGER = LoggerFactory.getLogger(OpenAlPositionalPlayer.class);
 
     /** Max distance (blocks) at which the sound is inaudible. */
-    private static final float MAX_DISTANCE = 32.0f;
+    private static final float MAX_DISTANCE = 48.0f;
+    /** Distance (blocks) within which the sound is at full volume (before attenuation starts). */
+    private static final float REFERENCE_DISTANCE = 8.0f;
 
     private static int bufferId = -1;
     private static int sourceId = -1;
@@ -37,15 +39,29 @@ final class OpenAlPositionalPlayer {
 
     /**
      * Plays the given 16-bit mono PCM (little-endian) positionally at the given world position.
+     * Also sets the listener (camera) position/orientation so the FIRST play is positioned correctly
+     * (otherwise the listener defaults to the origin and the source can be out of hearing range).
      * Schedules the OpenAL work on the dedicated context thread. Call from any thread.
      */
     static void playPositional(final byte[] pcm, final int sampleRate,
-                               final double x, final double y, final double z) {
+                               final double x, final double y, final double z,
+                               final double listenerPosX, final double listenerPosY, final double listenerPosZ,
+                               final float[] forward, final float[] up) {
         if (pcm == null || pcm.length == 0) {
             return;
         }
         if (!OpenAlContext.isReady() && !OpenAlContext.init()) {
             return; // context unavailable — give up (caller falls back to plain TTS)
+        }
+        // Capture the listener snapshot now (render thread) so the OpenAL thread uses current values.
+        listenerX = (float) listenerPosX;
+        listenerY = (float) listenerPosY;
+        listenerZ = (float) listenerPosZ;
+        if (forward != null && forward.length >= 3) {
+            lookX = forward[0]; lookY = forward[1]; lookZ = forward[2];
+        }
+        if (up != null && up.length >= 3) {
+            upX = up[0]; upY = up[1]; upZ = up[2];
         }
         OpenAlContext.runInContext(() -> {
             try {
@@ -54,6 +70,10 @@ final class OpenAlPositionalPlayer {
                 AL10.alSource3f(sourceId, AL10.AL_POSITION, (float) x, (float) y, (float) z);
                 AL10.alSourcef(sourceId, AL10.AL_PITCH, 1.0f);
                 AL10.alSourcef(sourceId, AL10.AL_GAIN, 1.0f);
+                // Set the listener so the source is positioned relative to where the player actually is.
+                AL10.alListener3f(AL10.AL_POSITION, listenerX, listenerY, listenerZ);
+                AL10.alListenerfv(AL10.AL_ORIENTATION,
+                    new float[]{lookX, lookY, lookZ, upX, upY, upZ});
                 AL10.alSourceStop(sourceId);
                 AL10.alSourcePlay(sourceId);
             } catch (final Throwable t) {
@@ -145,7 +165,8 @@ final class OpenAlPositionalPlayer {
         }
         sourceId = AL10.alGenSources();
         AL10.alSourcei(sourceId, AL10.AL_SOURCE_RELATIVE, AL10.AL_FALSE);
-        AL10.alSourcef(sourceId, AL10.AL_REFERENCE_DISTANCE, 1.0f);
+        // Full volume within REFERENCE_DISTANCE, then linear falloff to silence at MAX_DISTANCE.
+        AL10.alSourcef(sourceId, AL10.AL_REFERENCE_DISTANCE, REFERENCE_DISTANCE);
         AL10.alSourcef(sourceId, AL10.AL_MAX_DISTANCE, MAX_DISTANCE);
         AL10.alSourcef(sourceId, AL10.AL_ROLLOFF_FACTOR, 1.0f);
         // Linear distance attenuation so volume falls off with distance (enables 3D panning + volume).

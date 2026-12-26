@@ -118,11 +118,13 @@ public final class ThinkingBubble {
             graphics.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xE00A0E12);
 
             // The thinking text — bright WHITE with a dark shadow behind it for max readability.
+            // NOTE: Minecraft colors are ARGB, so white must be 0xFFFFFFFF (fully opaque), not 0xFFFFFF
+            // (which is alpha=0 = transparent and would be invisible).
             final int textX = centerX - textWidth / 2;
             final int textY = boxY + padding;
             // Shadow (offset down-right) so the text is readable over any background.
             graphics.text(font, text, textX + 1, textY + 1, 0xE0000000);
-            graphics.text(font, text, textX, textY, 0xFFFFFF);
+            graphics.text(font, text, textX, textY, 0xFFFFFFFF);
 
             // Little tail pointing down at the companion.
             final int tailY = boxY + boxHeight;

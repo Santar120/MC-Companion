@@ -179,9 +179,19 @@ public final class OsTts {
                 final double x = companion != null ? companion.getX() : mc.player.getX();
                 final double y = companion != null ? companion.getY() : mc.player.getY();
                 final double z = companion != null ? companion.getZ() : mc.player.getZ();
-                LOGGER.info("TTS: playing positional audio at ({}, {}, {})",
-                    String.format("%.1f", x), String.format("%.1f", y), String.format("%.1f", z));
-                OpenAlPositionalPlayer.playPositional(pcm, pendingSampleRate, x, y, z);
+                // Capture the camera (listener) position/orientation so the FIRST play is positioned
+                // correctly (otherwise the listener defaults to the origin and the source is out of range).
+                final net.minecraft.client.Camera camera = mc.gameRenderer.mainCamera();
+                final org.joml.Vector3fc forward = camera.forwardVector();
+                final org.joml.Vector3fc up = camera.upVector();
+                LOGGER.info("TTS: playing positional audio at ({}, {}, {}), listener at ({}, {}, {})",
+                    String.format("%.1f", x), String.format("%.1f", y), String.format("%.1f", z),
+                    String.format("%.1f", mc.player.getX()), String.format("%.1f", mc.player.getY()),
+                    String.format("%.1f", mc.player.getZ()));
+                OpenAlPositionalPlayer.playPositional(pcm, pendingSampleRate, x, y, z,
+                    mc.player.getX(), mc.player.getY(), mc.player.getZ(),
+                    new float[]{forward.x(), forward.y(), forward.z()},
+                    new float[]{up.x(), up.y(), up.z()});
                 activeCompanionId = id;
             } catch (final Throwable t) {
                 LOGGER.info("TTS: positional playback threw: {}", t.toString());
