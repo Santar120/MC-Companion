@@ -28,6 +28,39 @@ public final class CompanionClient {
     }
 
     /**
+     * Invalidates the {@code PlayerSkinRenderCache} so entities re-resolve their skins. Used after
+     * loading the companion's local skin, so a stale no-skin entry (cached before the skin loaded)
+     * doesn't persist and show the default skin. Uses reflection because the cache fields are
+     * private with no public invalidate method.
+     */
+    private static void invalidateSkinRenderCache() {
+        try {
+            final Minecraft mc = Minecraft.getInstance();
+            if (mc == null) {
+                return;
+            }
+            final net.minecraft.client.renderer.PlayerSkinRenderCache cache = mc.playerSkinRenderCache();
+            if (cache == null) {
+                return;
+            }
+            // Clear both LoadingCache fields (renderInfoCache, defaultSkinCache) reflectively.
+            for (final java.lang.reflect.Field field :
+                    net.minecraft.client.renderer.PlayerSkinRenderCache.class.getDeclaredFields()) {
+                if (field.getType().equals(com.google.common.cache.LoadingCache.class)) {
+                    field.setAccessible(true);
+                    final Object value = field.get(cache);
+                    if (value instanceof com.google.common.cache.LoadingCache<?, ?> loadingCache) {
+                        loadingCache.invalidateAll();
+                    }
+                }
+            }
+            LOGGER.debug("Invalidated PlayerSkinRenderCache after loading companion skin");
+        } catch (final Exception e) {
+            LOGGER.warn("Failed to invalidate PlayerSkinRenderCache", e);
+        }
+    }
+
+    /**
      * Called on the client main thread when the server tells us a companion spawned: load the local
      * custom skin (config/companion/skin.png) as a GPU texture and mark this companion's UUID so the
      * {@code PlayerSkinRenderCacheMixin} swaps its skin to the local texture.
@@ -45,6 +78,10 @@ public final class CompanionClient {
                 if (skin != null) {
                     LocalSkinTexture.setCompanionUuid(companionId);
                     LOGGER.info("Loaded local custom skin for companion {}", companionId);
+                    // Invalidate the player-skin render cache so the companion re-resolves its skin
+                    // with the local texture (otherwise a stale no-skin entry cached before the skin
+                    // loaded would persist, showing the default skin).
+                    invalidateSkinRenderCache();
                 }
             }
         }
