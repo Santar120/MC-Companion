@@ -73,6 +73,9 @@ public final class CompanionConfigScreen extends Screen {
     private Checkbox sttDelaySendBox;
     private EditBox sttDelaySecondsBox;
     private EditBox sttTextPositionBox;
+    private Button sttDownloadButton;
+    private StringWidget sttDownloadStatusWidget;
+    private String sttDownloadStatusMessage = "";
 
     /** Which page is currently shown: 0 = Settings, 1 = Spawn, 2 = Skin, 3 = Voice. */
     private int page = 0;
@@ -271,6 +274,24 @@ public final class CompanionConfigScreen extends Screen {
         this.addRenderableWidget(this.sttModelSizeButton);
         y += ROW_HEIGHT;
 
+        // "Download model now" button: kicks off the download for the currently-selected tier and
+        // shows the status (in progress / downloaded / failed) in a line below.
+        this.addRenderableWidget(new StringWidget(labelX, y + 3, labelWidth, 9,
+            Component.literal("Download").withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
+        this.sttDownloadButton = Button.builder(Component.literal("Download model now"), button -> {
+                com.example.companion.client.stt.SttController.downloadModelNow();
+                this.sttDownloadStatusMessage = com.example.companion.client.stt.SttController.getLastDownloadMessage();
+            })
+            .bounds(fieldX, y, fieldWidth, 18)
+            .build();
+        this.addRenderableWidget(this.sttDownloadButton);
+        y += ROW_HEIGHT;
+        // Status line (updated as the download progresses; refreshed each render via the tick below).
+        this.sttDownloadStatusWidget = new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
+            Component.literal("").withStyle(Style.EMPTY.withColor(0x55FF55)), this.font);
+        this.addRenderableWidget(this.sttDownloadStatusWidget);
+        y += 12;
+
         y = this.section("Review before sending", tableX, y);
         this.addRenderableWidget(new StringWidget(tableX, y, labelWidth + fieldWidth, 9,
             Component.literal("Preview the message before it's sent. Hold the key to redo it,")
@@ -425,6 +446,20 @@ public final class CompanionConfigScreen extends Screen {
     public void extractRenderState(final GuiGraphicsExtractor graphics) {
         super.extractRenderState(graphics);
         graphics.centeredText(this.font, Component.literal("Companion Settings"), this.width / 2, 12, 0xFFFFFF);
+        // Keep the download-status line in sync with the background download (in progress / done / failed).
+        if (this.sttDownloadStatusWidget != null && this.page == 3) {
+            final com.example.companion.client.stt.SttController.DownloadStatus status =
+                com.example.companion.client.stt.SttController.getLastDownloadStatus();
+            final String message = com.example.companion.client.stt.SttController.getLastDownloadMessage();
+            final int color = switch (status) {
+                case SUCCESS -> 0x55FF55; // green
+                case FAILURE -> 0xFF5555; // red
+                case IN_PROGRESS -> 0xFFAA00; // orange
+                default -> 0xC0C0C0; // grey
+            };
+            this.sttDownloadStatusWidget.setMessage(
+                Component.literal(message == null ? "" : message).withStyle(Style.EMPTY.withColor(color)));
+        }
     }
 
     /**

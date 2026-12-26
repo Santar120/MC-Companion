@@ -190,6 +190,60 @@ public final class SttController {
         });
     }
 
+    /**
+     * Status of the most recent on-demand model download (set by {@link #downloadModelNow}). Used by
+     * the config-screen button to show the user what happened.
+     */
+    public enum DownloadStatus { IDLE, IN_PROGRESS, SUCCESS, FAILURE }
+
+    private static volatile DownloadStatus lastDownloadStatus = DownloadStatus.IDLE;
+    private static volatile String lastDownloadMessage = "";
+
+    /**
+     * Kicks off an on-demand download of the Vosk libs + the currently-configured model (for the
+     * "Download model now" button). Runs on a background thread and updates {@link #lastDownloadStatus}
+     * / {@link #lastDownloadMessage} so the UI can report progress. Returns immediately.
+     */
+    public static void downloadModelNow() {
+        if (lastDownloadStatus == DownloadStatus.IN_PROGRESS) {
+            lastDownloadMessage = "Already downloading — please wait.";
+            return;
+        }
+        lastDownloadStatus = DownloadStatus.IN_PROGRESS;
+        final String language = CompanionConfig.STT_LANGUAGE.get();
+        final String size = CompanionConfig.STT_MODEL_SIZE.get();
+        lastDownloadMessage = "Downloading '" + size + "' model for '" + language + "'...";
+        LOGGER.info("STT: on-demand download started (language='{}', size='{}')", language, size);
+        net.minecraft.util.Util.backgroundExecutor().execute(() -> {
+            try {
+                final boolean ready = VoskRuntime.ensureReady(language, size);
+                if (ready) {
+                    lastDownloadStatus = DownloadStatus.SUCCESS;
+                    lastDownloadMessage = "Downloaded and loaded the '" + size + "' model. Ready to use!";
+                    LOGGER.info("STT: on-demand download SUCCESS");
+                } else {
+                    lastDownloadStatus = DownloadStatus.FAILURE;
+                    lastDownloadMessage = "Download failed. Check the log / your connection, or try a smaller model.";
+                    LOGGER.error("STT: on-demand download FAILED");
+                }
+            } catch (final Throwable t) {
+                lastDownloadStatus = DownloadStatus.FAILURE;
+                lastDownloadMessage = "Download failed: " + t.getMessage();
+                LOGGER.error("STT: on-demand download threw", t);
+            }
+        });
+    }
+
+    /** The status of the most recent on-demand download. */
+    public static DownloadStatus getLastDownloadStatus() {
+        return lastDownloadStatus;
+    }
+
+    /** A human-readable message about the most recent on-demand download. */
+    public static String getLastDownloadMessage() {
+        return lastDownloadMessage;
+    }
+
     /** Ensures Vosk is downloaded + loaded (off the main thread), once. */
     private static void ensureVoskReadyAsync() {
         if (initializing || VoskRuntime.isReady()) {
