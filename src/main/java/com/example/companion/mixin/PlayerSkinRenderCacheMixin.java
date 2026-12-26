@@ -4,6 +4,8 @@ import com.example.companion.client.LocalSkinTexture;
 import net.minecraft.client.renderer.PlayerSkinRenderCache;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.item.component.ResolvableProfile;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -27,6 +29,9 @@ import java.util.function.Supplier;
  */
 @Mixin(PlayerSkinRenderCache.class)
 public abstract class PlayerSkinRenderCacheMixin {
+
+    @Unique
+    private static final Logger COMPANION_SKIN_LOGGER = LoggerFactory.getLogger("CompanionSkin");
 
     /**
      * Override getOrDefault: if the requested profile is the companion's, return the local-skin
@@ -69,15 +74,19 @@ public abstract class PlayerSkinRenderCacheMixin {
         }
         final UUID uuid = base.gameProfile().id();
         final UUID companionUuid = LocalSkinTexture.getCompanionUuid();
+        COMPANION_SKIN_LOGGER.debug("swap check: profile uuid={}, companion uuid={}, localSkinLoaded={}",
+            uuid, companionUuid, LocalSkinTexture.isLoaded());
         if (companionUuid == null || !companionUuid.equals(uuid)) {
             return null; // Not the companion — use the base skin.
         }
         final PlayerSkin localSkin = LocalSkinTexture.getCachedSkin();
         if (localSkin == null) {
+            COMPANION_SKIN_LOGGER.warn("Companion matched but no local skin loaded!");
             return null; // No local skin loaded — use the base.
         }
         // Build a new RenderInfo with the local skin, using this cache instance.
         final PlayerSkinRenderCache self = (PlayerSkinRenderCache) (Object) this;
+        COMPANION_SKIN_LOGGER.info("SWAPPING companion skin to local texture (uuid={})", uuid);
         return self.new RenderInfo(base.gameProfile(), localSkin, PlayerSkin.Patch.EMPTY);
     }
 }

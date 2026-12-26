@@ -78,6 +78,9 @@ public final class LocalSkinTexture {
         try (final InputStream in = Files.newInputStream(skinPath);
              final NativeImage image = NativeImage.read(in)) {
 
+            LOGGER.info("Loading companion skin from {} ({}x{}, slim={})",
+                skinPath, image.getWidth(), image.getHeight(), slim);
+
             final TextureManager textureManager = mc.getTextureManager();
             // Register the local PNG as a GPU texture (only once).
             if (!registered) {
@@ -86,13 +89,15 @@ public final class LocalSkinTexture {
                 textureManager.registerProvider(SKIN_TEXTURE_ID,
                     new ExternalTextureProvider(resources));
                 registered = true;
-                LOGGER.info("Loaded companion custom skin as local texture {}", SKIN_TEXTURE_ID);
+                LOGGER.info("Registered companion custom skin as local texture {}", SKIN_TEXTURE_ID);
             }
 
             // Build a PlayerSkin from the local texture (body = our skin; no cape/elytra).
             final ClientAsset.Texture body = new ClientAsset.ResourceTexture(SKIN_TEXTURE_ID, SKIN_TEXTURE_ID);
             final PlayerModelType model = slim ? PlayerModelType.SLIM : PlayerModelType.WIDE;
             cachedSkin = new PlayerSkin(body, null, null, model, false);
+            LOGGER.info("Built companion PlayerSkin: body texturePath={}, model={}",
+                body.texturePath(), model);
             return cachedSkin;
         } catch (final Exception e) {
             LOGGER.error("Failed to load companion custom skin from {}", skinPath, e);
