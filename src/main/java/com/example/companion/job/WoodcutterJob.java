@@ -54,11 +54,6 @@ public final class WoodcutterJob {
     /** How far (blocks) to look for a chest to deposit wood into. */
     private static final int CHEST_SCAN_RADIUS = 12;
 
-    /** Cached Holder for the Efficiency enchantment (resolved once from the registry). */
-    private static net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> efficiencyHolder;
-    /** Whether we've tried (and failed) to resolve the Efficiency holder. */
-    private static boolean efficiencyLookupFailed = false;
-
     /** The job's current phase. */
     public enum Phase { CHOPPING, DONE }
 
@@ -189,76 +184,10 @@ public final class WoodcutterJob {
      */
     private static int chopIntervalFor(final ServerLevel level, final Mannequin face, final BlockPos pos) {
         final BlockState state = level.getBlockState(pos);
-        final float speed = miningSpeedFor(level, face, state);
+        // Best axe's destroy speed against this log + Efficiency (bare hands = 1.0).
+        final float speed = ToolSpeed.miningSpeed(face, state, level, "_axe");
         final int interval = Math.round(CHOP_SPEED_K / Math.max(1.0F, speed));
         return Math.max(MIN_CHOP_INTERVAL, Math.min(MAX_CHOP_INTERVAL, interval));
-    }
-
-    /**
-     * The effective mining speed the companion has against the given block: the best axe's destroy
-     * speed (or 1.0 for bare hands) plus any Efficiency enchantment level. Mirrors the player's
-     * mining-speed calculation closely enough to give the right relative feel.
-     */
-    private static float miningSpeedFor(final ServerLevel level, final Mannequin face, final BlockState state) {
-        // Best axe in the inventory by destroy speed against this block (bare hands = 1.0).
-        float best = 1.0F;
-        ItemStack bestStack = null;
-        for (int slot = 0; slot < CompanionInventory.SIZE; slot++) {
-            final ItemStack stack = CompanionInventory.getItem(face, slot);
-            if (stack.isEmpty() || !isAxe(stack)) {
-                continue;
-            }
-            final float speed = stack.getItem().getDestroySpeed(stack, state);
-            if (speed > best) {
-                best = speed;
-                bestStack = stack;
-            }
-        }
-        // Add the Efficiency enchantment level from the best axe (each level speeds up mining).
-        if (bestStack != null) {
-            best += efficiencyLevel(level, bestStack);
-        }
-        return best;
-    }
-
-    /** Whether an item stack is an axe. */
-    private static boolean isAxe(final ItemStack stack) {
-        return stack.getItem().toString().contains("_axe");
-    }
-
-    /**
-     * The Efficiency enchantment level on the stack (0 if none / unresolvable). Resolves the
-     * Efficiency holder from the enchantment registry (cached after the first lookup).
-     */
-    private static int efficiencyLevel(final ServerLevel level, final ItemStack stack) {
-        final net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> holder =
-            efficiencyHolder(level);
-        if (holder == null) {
-            return 0;
-        }
-        try {
-            return stack.getEnchantments().getLevel(holder);
-        } catch (final Throwable t) {
-            return 0;
-        }
-    }
-
-    /** Resolves (and caches) the Efficiency enchantment holder from the registry, or null. */
-    private static net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> efficiencyHolder(
-            final ServerLevel level) {
-        if (efficiencyHolder != null || efficiencyLookupFailed) {
-            return efficiencyHolder;
-        }
-        try {
-            efficiencyHolder = level.registryAccess()
-                .lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
-                .get(net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY)
-                .orElse(null);
-            return efficiencyHolder;
-        } catch (final Throwable t) {
-            efficiencyLookupFailed = true;
-            return null;
-        }
     }
 
     /**

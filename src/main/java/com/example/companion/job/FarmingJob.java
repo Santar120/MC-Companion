@@ -39,8 +39,17 @@ public final class FarmingJob {
     private static final int TEND_SCAN_RADIUS = 6;
     /** How far (blocks) to look for the farm chest. */
     private static final int CHEST_SCAN_RADIUS = 10;
-    /** Ticks between tending passes (so it doesn't spam block updates every tick). */
-    private static final int TEND_INTERVAL_TICKS = 20;
+    /**
+     * Base tending interval (ticks) — the denominator for the tool-scaled rate. A better hoe tends
+     * faster: {@code interval = clamp(TEND_SPEED_K / hoeSpeed, MIN, MAX)}. With TEND_SPEED_K = 40:
+     * bare hands (speed 1) ≈ 40 ticks, wooden hoe (2) ≈ 20, stone (4) ≈ 10, iron (6) ≈ 7,
+     * diamond (8) ≈ 5, diamond + Efficiency I (9) ≈ 4.
+     */
+    private static final float TEND_SPEED_K = 40.0F;
+    /** Fastest allowed tend interval (ticks). */
+    private static final int MIN_TEND_INTERVAL = 4;
+    /** Slowest allowed tend interval (ticks) — bare hands are slow but not absurdly so. */
+    private static final int MAX_TEND_INTERVAL = 40;
 
     /** The job's current phase. */
     public enum Phase { TRAVELING, TENDING, DONE }
@@ -109,9 +118,21 @@ public final class FarmingJob {
         }
     }
 
+    /**
+     * The tending interval (ticks between tend passes), scaled by the best hoe the companion has —
+     * a better hoe (or Efficiency) tends faster, bare hands are slowest, like a player. Uses the
+     * hoe's destroy speed against farmland (the block it actually works on) as the reference.
+     */
+    private static int tendInterval(final ServerLevel level, final Mannequin face) {
+        final float speed = ToolSpeed.miningSpeed(face, level.getBlockState(face.blockPosition()),
+            level, "_hoe");
+        final int interval = Math.round(TEND_SPEED_K / Math.max(1.0F, speed));
+        return Math.max(MIN_TEND_INTERVAL, Math.min(MAX_TEND_INTERVAL, interval));
+    }
+
     /** Phase 2: tend the farm — plant empty farmland, harvest+replant grown crops. */
     private void tend(final ServerLevel level, final Mannequin face) {
-        if (ticksInPhase < TEND_INTERVAL_TICKS) {
+        if (ticksInPhase < tendInterval(level, face)) {
             return; // Pace the tending so we don't spam block updates.
         }
         ticksInPhase = 0;

@@ -29,7 +29,17 @@ public final class QuarryingJob {
     private static final double REACH = 4.0;
     private static final int PIT_SIZE = 5;
     private static final int BEDROCK_Y = 0;
-    private static final int WORK_INTERVAL_TICKS = 8;
+    /**
+     * Base mining interval (ticks) — used as the denominator for the tool-scaled rate. A better
+     * pickaxe mines faster: {@code interval = clamp(WORK_SPEED_K / pickaxeSpeed, MIN, MAX)}. With
+     * WORK_SPEED_K = 48: bare hands (speed 1) ≈ 48 ticks, wooden pick (2) ≈ 24, stone (4) ≈ 12,
+     * iron (6) ≈ 8, diamond (8) ≈ 6, diamond + Efficiency I (9) ≈ 5.
+     */
+    private static final float WORK_SPEED_K = 48.0F;
+    /** Fastest allowed mine interval (ticks). */
+    private static final int MIN_WORK_INTERVAL = 4;
+    /** Slowest allowed mine interval (ticks) — bare hands are slow but not absurdly so. */
+    private static final int MAX_WORK_INTERVAL = 48;
     private static final int STAGE_DEPTH = 4;
     private static final int TORCH_SPACING = 4;
     private static final int TUNNEL_PASS_LENGTH = 64;
@@ -91,8 +101,21 @@ public final class QuarryingJob {
         }
     }
 
+    /**
+     * The mining interval (ticks between mining actions), scaled by the best pickaxe the companion
+     * has — a better pickaxe (or Efficiency) mines faster, bare hands are slowest, like a player.
+     * Uses the pickaxe's destroy speed against the block below (the quarry's common block) as the
+     * reference.
+     */
+    private static int mineInterval(final ServerLevel level, final Mannequin face) {
+        final float speed = ToolSpeed.miningSpeed(face, level.getBlockState(face.blockPosition().below()),
+            level, "_pickaxe");
+        final int interval = Math.round(WORK_SPEED_K / Math.max(1.0F, speed));
+        return Math.max(MIN_WORK_INTERVAL, Math.min(MAX_WORK_INTERVAL, interval));
+    }
+
     private void digPit(final ServerLevel level, final Mannequin face) {
-        if (ticksInPhase < WORK_INTERVAL_TICKS) return;
+        if (ticksInPhase < mineInterval(level, face)) return;
         ticksInPhase = 0;
         final int y = face.blockPosition().getY();
         if (y <= BEDROCK_Y) {
@@ -113,7 +136,7 @@ public final class QuarryingJob {
     }
 
     private void stageWalls(final ServerLevel level, final Mannequin face) {
-        if (ticksInPhase < WORK_INTERVAL_TICKS) return;
+        if (ticksInPhase < mineInterval(level, face)) return;
         ticksInPhase = 0;
         stageWall(level, face, currentWall);
         wallsStaged[currentWall] = true;
@@ -125,7 +148,7 @@ public final class QuarryingJob {
     }
 
     private void mineWall(final ServerLevel level, final Mannequin face) {
-        if (ticksInPhase < WORK_INTERVAL_TICKS) return;
+        if (ticksInPhase < mineInterval(level, face)) return;
         ticksInPhase = 0;
         if (wallsMined[currentWall]) {
             currentWall = (currentWall + 1) % 4;

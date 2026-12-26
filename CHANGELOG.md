@@ -19,6 +19,10 @@ All notable changes to this project will be documented in this file.
 - **General item pickup** — the companion picks up dropped items near it (tools, wood, mob drops,
   food) into its inventory, like a player. This is how you give it items: just drop them at its feet
   (e.g. throw it an axe and it'll grab it).
+- **Tool-dependent speed & damage across all jobs** — tools now matter everywhere, like a player:
+  the **quarry** mines faster with a better pickaxe, the **farm** tends faster with a better hoe, and
+  the **guard** hits harder with a better sword (diamond sword > wooden sword; bare hands are weakest).
+  Efficiency-enchanted tools are faster/stronger still. Tools also take wear and tear from use.
 - **TTS queue** — speech messages now play one at a time in order instead of overlapping, so the
   companion's voice is clean even when several messages arrive quickly.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and
