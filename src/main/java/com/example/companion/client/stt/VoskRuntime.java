@@ -223,14 +223,21 @@ public final class VoskRuntime {
             final Method acceptWaveForm = recognizerClass.getMethod("acceptWaveForm", byte[].class, int.class);
             final Method getPartial = recognizerClass.getMethod("getPartialResult");
             if ((Boolean) acceptWaveForm.invoke(recognizer, pcmAudio, pcmAudio.length)) {
-                // A complete result is ready; fold it into the partial text and reset the recognizer.
+                // A complete result is ready. getResult() returns JSON like {"text": "..."} — extract
+                // the clean text, append it to the running transcript (so multi-sentence speech
+                // accumulates instead of replacing), then reset the recognizer for the next phrase.
                 final Method getResult = recognizerClass.getMethod("getResult");
-                final String result = (String) getResult.invoke(recognizer);
-                partialText = (partialText + " " + result).trim();
+                final String resultText = extractText((String) getResult.invoke(recognizer));
+                if (!resultText.isBlank()) {
+                    partialText = (partialText + " " + resultText).trim();
+                }
                 final Method reset = recognizerClass.getMethod("reset");
                 reset.invoke(recognizer);
             } else {
-                partialText = (String) getPartial.invoke(recognizer);
+                // No complete result yet: show the in-progress partial. getPartialResult() also
+                // returns JSON — extract the clean text so we don't show raw JSON on screen.
+                final String partialJson = (String) getPartial.invoke(recognizer);
+                partialText = extractText(partialJson);
             }
         } catch (final Exception e) {
             LOGGER.debug("STT: live feed failed", e);

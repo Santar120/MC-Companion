@@ -71,20 +71,25 @@ public final class SttIndicator {
             graphics.fill(barX - 1, barY - 1, barX + BAR_WIDTH + 1, barY + BAR_HEIGHT + 1, 0xC0000000);
             graphics.fill(barX, barY, barX + BAR_WIDTH, barY + BAR_HEIGHT, 0xFF101010);
 
-            // 2. Red fill proportional to recent mic activity (0..1).
+            // 2. Red fill proportional to recent mic activity (0..1), growing from the CENTER
+            //    outward (both directions) like a voice meter, rather than left-to-right.
             final float level = MicCapture.getLevel();
-            final int fillWidth = (int) (BAR_WIDTH * Math.min(1.0f, level));
-            if (fillWidth > 0) {
-                // Gradient from dark red to bright red for a bit of life.
-                graphics.fillGradient(barX, barY, barX + fillWidth, barY + BAR_HEIGHT,
-                    0xFF8B0000, 0xFFFF2020);
+            final int halfFill = (int) ((BAR_WIDTH / 2) * Math.min(1.0f, level));
+            if (halfFill > 0) {
+                // Gradient from bright red (center) to dark red (edges) for a bit of life.
+                graphics.fillGradient(centerX - halfFill, barY, centerX + halfFill, barY + BAR_HEIGHT,
+                    0xFFFF2020, 0xFFFF2020);
+                // Slightly darker caps at the very edges.
+                graphics.fill(centerX - halfFill, barY, centerX - halfFill + 1, barY + BAR_HEIGHT, 0xFF8B0000);
+                graphics.fill(centerX + halfFill - 1, barY, centerX + halfFill, barY + BAR_HEIGHT, 0xFF8B0000);
             }
 
-            // 3. Live partial transcription text above the bar (if anything recognized yet).
+            // 3. Live partial transcription text above the bar (if anything recognized yet). Show
+            //    just the clean text (no quotes/ellipsis clutter).
             final String partial = VoskRuntime.getPartialText();
             if (partial != null && !partial.isBlank()) {
                 final int textY = barY - 12;
-                final String text = "\"... " + partial + "\"";
+                final String text = partial.trim();
                 final int textWidth = mc.font.width(text);
                 // Shadow-ish backdrop so it's readable over any background.
                 graphics.fill(centerX - textWidth / 2 - 3, textY - 2,
