@@ -88,8 +88,10 @@ public final class CompanionConfigScreen extends Screen {
             buildSpawnPage(tableX, labelX, fieldX);
         } else if (page == 2) {
             buildSkinPage(tableX, labelX, fieldX);
-        } else {
+        } else if (page == 3) {
             buildVoicePage(tableX, labelX, fieldX);
+        } else {
+            buildMicPatchPage(tableX, labelX, fieldX);
         }
     }
 
@@ -136,38 +138,6 @@ public final class CompanionConfigScreen extends Screen {
             .selected(Boolean.TRUE.equals(CompanionConfig.TTS_SPATIAL.get()))
             .build();
         this.addRenderableWidget(this.ttsSpatialBox);
-        y += ROW_HEIGHT;
-
-        // macOS-only mic-permission patcher (opt-in, modifies the launcher). Warn clearly.
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
-            Component.literal("macOS: the launcher lacks mic permission. This patches it (adds the")
-                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
-        y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
-            Component.literal("mic usage description, re-signs it ad-hoc). MODIFIES your launcher;")
-                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
-        y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
-            Component.literal("a launcher update undoes it — you'll need to toggle this OFF and ON")
-                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
-        y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
-            Component.literal("again to re-patch (it won't auto-re-patch). NOTE: after patching, the")
-                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
-        y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
-            Component.literal("launcher may ask for your Microsoft credentials a few times — just")
-                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
-        y += 12;
-        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
-            Component.literal("click through them all; it works after that.")
-                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
-        y += 14;
-        this.ttsPatchLauncherBox = Checkbox.builder(Component.literal("Patch launcher for mic access (macOS, risky)"), this.font)
-            .pos(labelX, y)
-            .selected(Boolean.TRUE.equals(CompanionConfig.TTS_PATCH_LAUNCHER.get()))
-            .build();
-        this.addRenderableWidget(this.ttsPatchLauncherBox);
         y += ROW_HEIGHT;
 
         this.debugTicksBox = Checkbox.builder(Component.literal("Debug ticks in chat"), this.font)
@@ -247,6 +217,12 @@ public final class CompanionConfigScreen extends Screen {
         this.addRenderableWidget(this.sttEnabledBox);
         y += ROW_HEIGHT;
 
+        // Small notice for Mac users: the launcher needs a mic-permission patch (own page).
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("macOS users: if the mic returns silence, see the 'Mic Patch' page")
+                .withStyle(Style.EMPTY.withColor(0xFFAA00)), this.font));
+        y += 12;
+
         y = this.row("Language (model)", labelX, y, CompanionConfig.STT_LANGUAGE.get(), box -> this.sttLanguageBox = box, fieldX);
         y = this.row("Push-to-talk key", labelX, y, CompanionConfig.STT_KEY.get(), box -> this.sttKeyBox = box, fieldX);
 
@@ -289,6 +265,63 @@ public final class CompanionConfigScreen extends Screen {
         this.addFooterButtons(this.height - 24);
     }
 
+    /** Page 5: macOS microphone-permission launcher patch (opt-in, modifies the launcher). */
+    private void buildMicPatchPage(final int tableX, final int labelX, final int fieldX) {
+        int y = 24;
+
+        y = this.section("macOS Microphone Patch", tableX, y);
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("The official Minecraft Launcher lacks microphone permission, so")
+                .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("voice input returns silence on macOS. This patches the launcher so")
+                .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("macOS will prompt for mic access. It adds the mic usage description,")
+                .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("strips the launcher's signature, and re-signs it ad-hoc.")
+                .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
+        y += 16;
+
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("WARNING: this MODIFIES your Minecraft Launcher on disk.")
+                .withStyle(Style.EMPTY.withColor(0xFF5555).withBold(true)), this.font));
+        y += 14;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("A launcher update undoes the patch — it will NOT auto-re-patch.")
+                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("To re-patch after an update, toggle this OFF and ON again.")
+                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("NOTE: after patching, the launcher may ask for your Microsoft")
+                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("credentials a few times — just click through them all; it works")
+                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("after that. Restart the launcher/game for the patch to take effect.")
+                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
+        y += 18;
+
+        this.ttsPatchLauncherBox = Checkbox.builder(Component.literal("Patch launcher for mic access (macOS, risky)"), this.font)
+            .pos(labelX, y)
+            .selected(Boolean.TRUE.equals(CompanionConfig.TTS_PATCH_LAUNCHER.get()))
+            .build();
+        this.addRenderableWidget(this.ttsPatchLauncherBox);
+        y += ROW_HEIGHT;
+
+        this.addFooterButtons(this.height - 24);
+    }
+
     /**
      * Adds the footer buttons (a page-switch button on the left, Done on the right), centered at the
      * bottom. The left button advances to the next page, or goes back when on the last page.
@@ -299,7 +332,7 @@ public final class CompanionConfigScreen extends Screen {
         final int gap = 8;
         final int totalWidth = buttonWidth * 2 + gap;
         final int startX = this.width / 2 - totalWidth / 2;
-        final int lastPage = 3; // 0=Settings, 1=Spawn, 2=Skin, 3=Voice
+        final int lastPage = 4; // 0=Settings, 1=Spawn, 2=Skin, 3=Voice, 4=MicPatch
 
         if (this.page < lastPage) {
             // Advance to the next page.
