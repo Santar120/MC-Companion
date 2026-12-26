@@ -64,6 +64,25 @@ public abstract class PlayerSkinRenderCacheMixin {
     }
 
     /**
+     * Override lookup: this is the method the ClientMannequin actually uses to resolve its skin
+     * (via skinLookup). Wrap the future so the companion's skin is swapped to the local one.
+     */
+    @Inject(method = "lookup", at = @At("RETURN"), cancellable = true)
+    private void companion$overrideLookup(final ResolvableProfile profile,
+                                           final CallbackInfoReturnable<java.util.concurrent.CompletableFuture<java.util.Optional<PlayerSkinRenderCache.RenderInfo>>> cir) {
+        final java.util.concurrent.CompletableFuture<java.util.Optional<PlayerSkinRenderCache.RenderInfo>> baseFuture = cir.getReturnValue();
+        if (baseFuture != null) {
+            cir.setReturnValue(baseFuture.thenApply(opt -> {
+                if (opt == null || opt.isEmpty()) {
+                    return opt;
+                }
+                final PlayerSkinRenderCache.RenderInfo swapped = companion$swap(opt.get());
+                return swapped != null ? java.util.Optional.of(swapped) : opt;
+            }));
+        }
+    }
+
+    /**
      * If the base RenderInfo is for the companion and a local skin is loaded, build a new RenderInfo
      * using the local skin. Otherwise return null (use the base).
      */
