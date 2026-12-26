@@ -55,6 +55,9 @@ public final class SttIndicator {
             final String pending = SttController.getPendingMessage();
             if (pending != null && !pending.isBlank()) {
                 drawPendingPreview(graphics, mc, pending);
+                if (LOGGER.isDebugEnabled()) {
+                    LOGGER.debug("STT: drawing pending preview: '{}'", pending);
+                }
             }
 
             // The activity bar only shows while actively capturing mic audio (key held).
@@ -144,19 +147,20 @@ public final class SttIndicator {
             final String messageLine = pending;
             final String hintLine = "Sending in " + seconds + "s — hold key to redo, tap to cancel";
 
-            final int lineHeight = 10;
-            final int padding = 4;
+            final int lineHeight = 11;
+            final int padding = 6;
             final int boxWidth = Math.max(mc.font.width(messageLine), mc.font.width(hintLine)) + padding * 2;
             final int boxHeight = lineHeight * 2 + padding * 2;
-            // Position above the XP bar area (same region as the activity bar).
-            final int boxY = graphics.guiHeight() - 22 - ABOVE_XP_OFFSET - boxHeight - 6;
+            // Position above the XP bar area (same region as the activity bar), a bit higher so it's
+            // clearly visible.
+            final int boxY = graphics.guiHeight() - 22 - ABOVE_XP_OFFSET - boxHeight - 10;
             final int boxX = centerX - boxWidth / 2;
 
-            // Border, then translucent dark fill.
-            graphics.fill(boxX - 1, boxY - 1, boxX + boxWidth + 1, boxY + boxHeight + 1, 0xC03A4048);
-            graphics.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xC0101418);
+            // Border (bright), then a near-opaque dark fill so the text pops against any background.
+            graphics.fill(boxX - 2, boxY - 2, boxX + boxWidth + 2, boxY + boxHeight + 2, 0xE055FF55);
+            graphics.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xE0101418);
 
-            // Message line (bright), then hint line (dimmer, with countdown).
+            // Message line (bright white, bold-ish), then hint line (dimmer, with countdown).
             graphics.text(mc.font, messageLine, centerX - mc.font.width(messageLine) / 2,
                 boxY + padding, 0xFFFFFF);
             graphics.text(mc.font, hintLine, centerX - mc.font.width(hintLine) / 2,
