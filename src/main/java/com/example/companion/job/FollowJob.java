@@ -127,20 +127,25 @@ public final class FollowJob {
         final double nx = to.x / horizontal * speed;
         final double nz = to.z / horizontal * speed;
 
-        if (brain.isInWater()) {
-            // In water: swim toward the player, holding roughly level (gentle lift so it doesn't sink).
+        // Check "on the ground" FIRST, before "in water". This matters for SHALLOW water (water at the
+        // same level as the land): the companion is standing on the bottom (onGround) but isInWater is
+        // also true. In that case it should JUMP up onto the land (like a player holding space at the
+        // water's edge), not just swim. Only DEEP water (not on the ground) should swim.
+        if (brain.onGround()) {
+            // On the ground (including shallow water) and stuck: JUMP toward the player so it can hop
+            // up onto the land / over a corner obstacle it's wedged against, rather than pressing in.
+            // jumpFromGround() applies the vertical jump impulse; we add the horizontal push toward the
+            // player so it leaps in the right direction.
+            brain.setDeltaMovement(nx, brain.getDeltaMovement().y, nz);
+            brain.jumpFromGround();
+        } else if (brain.isInWater()) {
+            // Deep water (not on the ground): swim toward the player, holding roughly level (gentle
+            // lift so it doesn't sink while making progress).
             double ny = brain.getDeltaMovement().y;
             if (ny < 0.0) {
                 ny = 0.02;
             }
             brain.setDeltaMovement(nx, ny, nz);
-        } else if (brain.onGround()) {
-            // On the ground and stuck: JUMP toward the player so it can hop over a corner obstacle
-            // (e.g. a 90° block corner) it's wedged against, rather than just pressing into it.
-            // jumpFromGround() applies the vertical jump impulse; we add the horizontal push toward
-            // the player so it leaps in the right direction.
-            brain.setDeltaMovement(nx, brain.getDeltaMovement().y, nz);
-            brain.jumpFromGround();
         } else {
             // Airborne: keep pushing toward the player (gravity handles the rest).
             brain.setDeltaMovement(nx, brain.getDeltaMovement().y, nz);
