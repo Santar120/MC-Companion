@@ -286,6 +286,11 @@ public final class CompanionAgent {
                 // counts), so it can answer "how much wood do you have?" accurately.
                 yield onServerThread(() -> describeInventory());
             }
+            case "snap_to_block" -> {
+                // Snap the companion to the center of the block it's standing on (and face the
+                // player), so the player can build around it without it being off-center.
+                yield onServerThread(() -> snapToBlock());
+            }
             case "give" -> {
                 // Give an item to the player: a specific item (by name) or everything, optionally a
                 // specific quantity. The item is spawned at the player's feet (so they pick it up) —
@@ -438,6 +443,59 @@ public final class CompanionAgent {
         sb.append("Your inventory (").append(nonEmpty).append(" slot(s) used of ")
             .append(CompanionInventory.SIZE).append("): ").append(items).append(".");
         return sb.toString();
+    }
+
+    /**
+     * Snaps the companion to the center (X/Z) of the block it's currently standing on, and turns it
+     * to face the nearest player. This lets the player build around the companion without it being
+     * off-center on the block. The visible face follows the brain's position automatically (the brain
+     * syncs to it every tick), so moving the brain is enough. Returns a result string for the LLM.
+     */
+    private String snapToBlock() {
+        if (!(companion.level() instanceof net.minecraft.server.level.ServerLevel level)) {
+            return "Error: not in a server world.";
+        }
+        // The brain (CompanionMob) is the authoritative body; the visible face follows it.
+        final net.minecraft.world.entity.Mob brain =
+            CompanionManager.findLinkedBrain(level, companion.getUUID());
+        if (brain == null) {
+            return "Error: couldn't find my body to snap.";
+        }
+
+        // Center of the block the brain is standing on: (blockX + 0.5, currentY, blockZ + 0.5).
+        final net.minecraft.core.BlockPos block = brain.blockPosition();
+        final double centerX = block.getX() + 0.5;
+        final double centerZ = block.getZ() + 0.5;
+        brain.setPos(centerX, brain.getY(), centerZ);
+        // Stop any in-progress movement so it doesn't immediately drift off the snapped spot.
+        brain.getNavigation().stop();
+        brain.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+
+        // Face the nearest living player (so it looks at you after snapping).
+        net.minecraft.server.level.ServerPlayer target = null;
+        double nearestDistSqr = Double.MAX_VALUE;
+        final net.minecraft.server.MinecraftServer srv = level.getServer();
+        if (srv != null) {
+            for (final net.minecraft.server.level.ServerPlayer player : srv.getPlayerList().getPlayers()) {
+                if (!player.isAlive()) {
+                    continue;
+                }
+                final double d = player.position().distanceToSqr(brain.position());
+                if (d < nearestDistSqr) {
+                    nearestDistSqr = d;
+                    target = player;
+                }
+            }
+        }
+        if (target != null) {
+            // Yaw to face the player (MC yaw: 0 = +Z/south, increasing toward -X/west).
+            final net.minecraft.world.phys.Vec3 to = target.getEyePosition().subtract(brain.getEyePosition());
+            final float yaw = (float) (Math.toDegrees(Math.atan2(-to.x, to.z)));
+            brain.setYRot(yaw);
+            brain.setYHeadRot(yaw);
+        }
+        return "Snapped to the center of the block at " + block.toShortString()
+            + (target != null ? " and I'm facing you now." : ".");
     }
 
     /**
@@ -627,7 +685,9 @@ public final class CompanionAgent {
             .append("as a speech bubble). Use 'peek' to get a sense of your surroundings. Use ")
             .append("'inventory' to see what you're carrying (so you can answer 'how much do you have?' ")
             .append("accurately). Use 'give' to hand an item to the player (it appears at their feet) — ")
-            .append("e.g. when they ask for your wood, call give with item='oak_log' or item='everything'.\n");
+            .append("e.g. when they ask for your wood, call give with item='oak_log' or item='everything'. ")
+            .append("Use 'snap_to_block' to center yourself on the block you're standing on (and face the ")
+            .append("player) when they want to build around you.\n");
         sb.append("IMPORTANT — actually DO things, don't just talk about them: when the player asks you ")
             .append("to follow them, guard, fish, farm, etc., you MUST call the 'set_job' tool to actually ")
             .append("switch to that job (e.g. set_job with job='follow'). Saying 'I'm following you!' in ")
@@ -690,6 +750,7 @@ public final class CompanionAgent {
             """));
         tools.add(toolSpec("peek", "Get a textual sense of your immediate surroundings (positions, health, nearby entities).", "{}"));
         tools.add(toolSpec("inventory", "See what you're currently carrying (your inventory: items and counts). Use this to answer questions like 'how much wood do you have?' accurately instead of guessing.", "{}"));
+        tools.add(toolSpec("snap_to_block", "Snap yourself to the center of the block you're standing on and face the player. Use when the player says 'center yourself', 'snap to the block', or 'align yourself' so they can build around you without you being off-center.", "{}"));
         tools.add(toolSpec("give", "Give an item to the player (it appears at their feet for them to pick up). Use when the player asks for your items, e.g. 'give me your wood'. Pass item='everything' to hand over your whole inventory, or a specific item name like 'oak_log'. Optionally pass quantity for an exact amount (e.g. 'give me 20 oak logs' -> quantity=20); with no quantity you give a single stack.",
             """
             {
