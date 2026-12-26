@@ -446,17 +446,27 @@ public final class CompanionConfigScreen extends Screen {
     public void extractRenderState(final GuiGraphicsExtractor graphics) {
         super.extractRenderState(graphics);
         graphics.centeredText(this.font, Component.literal("Companion Settings"), this.width / 2, 12, 0xFFFFFF);
-        // Keep the download-status line in sync with the background download (in progress / done / failed).
+        // Keep the download-status line in sync with the background download (in progress / done /
+        // failed), including a live percentage while downloading.
         if (this.sttDownloadStatusWidget != null && this.page == 3) {
             final com.example.companion.client.stt.SttController.DownloadStatus status =
                 com.example.companion.client.stt.SttController.getLastDownloadStatus();
-            final String message = com.example.companion.client.stt.SttController.getLastDownloadMessage();
-            final int color = switch (status) {
-                case SUCCESS -> 0x55FF55; // green
-                case FAILURE -> 0xFF5555; // red
-                case IN_PROGRESS -> 0xFFAA00; // orange
-                default -> 0xC0C0C0; // grey
-            };
+            String message = com.example.companion.client.stt.SttController.getLastDownloadMessage();
+            final int color;
+            switch (status) {
+                case SUCCESS -> { color = 0x55FF55; } // green
+                case FAILURE -> { color = 0xFF5555; } // red
+                case IN_PROGRESS -> {
+                    color = 0xFFAA00; // orange
+                    // Append a live percentage while the download is in progress.
+                    final double progress = com.example.companion.client.stt.SttDownloader.getDownloadProgress();
+                    if (progress >= 0.0) {
+                        final int percent = (int) (progress * 100);
+                        message = (message == null ? "" : message) + " " + percent + "%";
+                    }
+                }
+                default -> { color = 0xC0C0C0; } // grey
+            }
             this.sttDownloadStatusWidget.setMessage(
                 Component.literal(message == null ? "" : message).withStyle(Style.EMPTY.withColor(color)));
         }

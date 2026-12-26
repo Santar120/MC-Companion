@@ -180,6 +180,7 @@ public final class SttDownloader {
             final Path zipPath = sttDir().resolve(modelZipName);
             if (!Files.exists(zipPath)) {
                 LOGGER.info("STT: downloading model {} ...", modelZipName);
+                downloadProgress = 0.0; // reset progress for the new download
                 download(VOSK_MODELS_BASE + "/" + modelZipName, zipPath);
             }
             final Path target = modelDir(language, tier);
@@ -266,6 +267,20 @@ public final class SttDownloader {
         return null;
     }
 
+    /**
+     * Download progress for the in-flight model download, as a 0..1 fraction (or -1 if nothing is
+     * downloading / the total size is unknown). Read by the config-screen status line to show a
+     * percentage. Volatile so the render thread sees updates from the download thread.
+     */
+    private static volatile double downloadProgress = -1.0;
+    /** Total bytes of the in-flight download (for the percentage), or -1 if unknown. */
+    private static volatile long downloadTotalBytes = -1L;
+
+    /** The current model-download progress (0..1), or -1 if nothing is downloading. */
+    public static double getDownloadProgress() {
+        return downloadProgress;
+    }
+
     private static void download(final String url, final Path target)
             throws IOException, InterruptedException {
         final HttpClient client = HttpClient.newBuilder()
@@ -282,11 +297,25 @@ public final class SttDownloader {
         if (response.statusCode() != 200) {
             throw new IOException("HTTP " + response.statusCode() + " for " + url);
         }
+        // Track progress: total size from Content-Length, then report the fraction as bytes arrive.
+        final long totalBytes = response.headers().firstValueAsLong("Content-Length").orElse(-1L);
+        downloadTotalBytes = totalBytes;
+        downloadProgress = (totalBytes > 0) ? 0.0 : -1.0;
         Files.createDirectories(target.getParent());
+        long downloaded = 0;
         try (final InputStream in = response.body();
              final FileOutputStream out = new FileOutputStream(target.toFile())) {
-            in.transferTo(out);
+            final byte[] buf = new byte[65536];
+            int read;
+            while ((read = in.read(buf)) != -1) {
+                out.write(buf, 0, read);
+                downloaded += read;
+                if (totalBytes > 0) {
+                    downloadProgress = Math.min(1.0, (double) downloaded / totalBytes);
+                }
+            }
         }
+        downloadProgress = 1.0;
     }
 
     private static void extractZip(final Path zipPath, final Path targetDir) throws IOException {
