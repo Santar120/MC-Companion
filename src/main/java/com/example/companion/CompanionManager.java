@@ -187,6 +187,11 @@ public final class CompanionManager {
                 continue; // Face gone (despawned/removed); state will be cleaned up elsewhere.
             }
 
+            // Personal chunk loader: the companion's own always-on chunk loader. Keeps a small area
+            // force-loaded around him at all times (following him as he moves), so he's "his own
+            // entity" — he can exist/work/travel without the player being nearby. Not job-based.
+            PersonalChunkLoader.tick(companion, state);
+
             // General item pickup: the companion picks up dropped items near it (tools, wood, drops,
             // food) into its inventory — like a player. This is how the player gives it items (e.g.
             // throwing it an axe). Runs before the hunger tick so picked-up food can be eaten.
@@ -425,12 +430,8 @@ public final class CompanionManager {
             return;
         }
 
-        // If the companion's chunks are loaded but its working job has finished, release them (so an
-        // idle companion doesn't force-load chunks forever).
-        if (state.chunksLoaded && isWorkingJobDone(state)) {
-            ChunkLoader.unload(companion);
-            state.chunksLoaded = false;
-        }
+        // Note: chunk loading is now handled by the companion's personal, always-on chunk loader
+        // (PersonalChunkLoader, ticked in onServerTick) — no job-based load/unload here.
 
         // Auto-coordinator: if the companion's inventory is full, it heads home and dumps before
         // doing anything else. While the coordinator is managing (heading home / dumping), skip the
@@ -543,40 +544,6 @@ public final class CompanionManager {
         }
     }
 
-    /**
-     * Whether the companion's current working job has finished (so its chunks can be released).
-     * Returns false if there's no working job instance (nothing to wait on) or it's still running.
-     */
-    private static boolean isWorkingJobDone(final CompanionState state) {
-        final com.example.companion.job.FishingJob fishing = state.getFishingJob();
-        if (fishing != null) {
-            return fishing.isDone();
-        }
-        final com.example.companion.job.FarmingJob farming = state.getFarmingJob();
-        if (farming != null) {
-            return farming.isDone();
-        }
-        final com.example.companion.job.SmeltingJob smelting = state.getSmeltingJob();
-        if (smelting != null) {
-            return smelting.isDone();
-        }
-        final com.example.companion.job.AnimalFarmingJob animal = state.getAnimalJob();
-        if (animal != null) {
-            return animal.isDone();
-        }
-        final com.example.companion.job.OrganizingJob organizing = state.getOrganizingJob();
-        if (organizing != null) {
-            return organizing.isDone();
-        }
-        final com.example.companion.job.QuarryingJob quarrying = state.getQuarryingJob();
-        if (quarrying != null) {
-            return quarrying.isDone();
-        }
-        // Village has no "done" (it stays at the village); treat as not-done.
-        return false;
-    }
-
-    /** Finds the CompanionMob brain linked to the given companion UUID, or null. */
     /** Finds the invisible "brain" Mob linked to a companion's Mannequin (public: the job
      *  orchestrator uses this to reset transient brain state, e.g. the sprint flag, on job switch). */
     public static net.minecraft.world.entity.Mob findLinkedBrain(final ServerLevel level, final UUID companionUuid) {
@@ -713,6 +680,11 @@ public final class CompanionManager {
             oldBrain.discard();
         }
         dead.discard();
+        // Release the old personal chunk ticket (it was centered on the death position); the respawned
+        // companion gets a fresh ticket at its new location via PersonalChunkLoader.
+        if (state != null) {
+            PersonalChunkLoader.release(dead, state);
+        }
         STATES.remove(uuid);
 
         // Respawn a fresh face with the SAME UUID (so memory persists), at the respawn point.

@@ -65,6 +65,14 @@ public final class CompanionState {
     /** True while this companion's chunks are force-loaded (so it can work while the player is away). */
     public boolean chunksLoaded = false;
 
+    /**
+     * The companion's personal, always-on chunk loader state: the chunk the current force-load ticket
+     * is centered on, and whether a ticket is active. Managed by {@link PersonalChunkLoader} (the
+     * ticket follows the companion as he moves). In-memory only — re-established on world load.
+     */
+    public net.minecraft.world.level.ChunkPos chunkTicketCenter = null;
+    public boolean chunkTicketActive = false;
+
     /** The auto-coordinator's current mode (IDLE / heading home / dumping). */
     private AutoCoordinatorMode coordinatorMode = AutoCoordinatorMode.IDLE;
 

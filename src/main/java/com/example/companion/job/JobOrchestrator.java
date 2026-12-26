@@ -51,9 +51,9 @@ public final class JobOrchestrator {
                 companion.getUUID(), job.id());
         }
 
-        // Chunk loader: force-load chunks around the companion when it has a working job (so it can
-        // keep working while the player is away); release them for idle/guard/follow.
-        updateChunkLoading(state, companion, job);
+        // Chunk loading is now handled by the companion's personal, always-on chunk loader
+        // (PersonalChunkLoader), which follows him regardless of job — so no job-based chunk
+        // loading is needed here.
 
         // Job-aware loadout: when switching to a job that needs specific gear (quarry/fish/farm),
         // head home to equip the right loadout (and stash the rest) before starting the job.
@@ -197,23 +197,6 @@ public final class JobOrchestrator {
             return "Current job: 'wood' (" + job.description() + ").";
         }
         return "Current job: '" + job.id() + "' (" + job.description() + ").";
-    }
-
-    /**
-     * Updates the companion's chunk loading based on its job: working jobs (fish/farm/smelt/animal/
-     * trade/organize) force-load chunks so the companion can keep working while the player is away;
-     * idle/guard/follow release them. Tracks state so we don't double-load or double-unload.
-     */
-    private static void updateChunkLoading(final CompanionState state, final Mannequin companion, final Job job) {
-        final boolean isWorkingJob = job == Job.FISH || job == Job.FARM || job == Job.SMELT
-            || job == Job.ANIMAL || job == Job.VILLAGE || job == Job.ORGANIZE || job == Job.QUARRY;
-        if (isWorkingJob && !state.chunksLoaded) {
-            com.example.companion.ChunkLoader.load(companion);
-            state.chunksLoaded = true;
-        } else if (!isWorkingJob && state.chunksLoaded) {
-            com.example.companion.ChunkLoader.unload(companion);
-            state.chunksLoaded = false;
-        }
     }
 
     /**
