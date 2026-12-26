@@ -57,6 +57,9 @@ public final class SttController {
             keyWasDown = true;
             pressTime = System.currentTimeMillis();
             ensureVoskReadyAsync();
+            // By now the Forge config is definitely loaded, so re-check the opt-in macOS launcher
+            // patch here (the early-init check may have read a not-yet-loaded config). Idempotent.
+            com.example.companion.client.tts.MacMicPatcher.patchIfEnabled();
             MicCapture.start();
             // Start the live recognizer for on-screen partial transcription (no-op if Vosk isn't
             // ready yet; the indicator still shows the activity bar).

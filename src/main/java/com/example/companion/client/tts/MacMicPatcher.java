@@ -31,6 +31,9 @@ public final class MacMicPatcher {
 
     private MacMicPatcher() {}
 
+    /** Whether we've already attempted the patch this session (avoids re-running on every key press). */
+    private static boolean attempted = false;
+
     /** Whether this is running on macOS. */
     public static boolean isMac() {
         final String os = System.getProperty("os.name").toLowerCase();
@@ -46,11 +49,22 @@ public final class MacMicPatcher {
         if (!isMac()) {
             return;
         }
-        LOGGER.info("Companion: mic-patch hook reached (macOS detected)");
+        // Only attempt once per session (this is also called on every key press as a fallback for
+        // the early-init config-timing issue). The flag is set INSIDE the background task, after we
+        // confirm the config is loaded, so an early-init call that reads a not-yet-loaded config
+        // won't lock us out of a later retry.
+        if (attempted) {
+            return;
+        }
         // Read the config on the background thread so the Forge config is definitely loaded by then
         // (during early client init it may not be). Wrap everything so nothing fails silently.
         net.minecraft.util.Util.backgroundExecutor().execute(() -> {
             try {
+                if (attempted) {
+                    return; // another call already handled it
+                }
+                attempted = true;
+                LOGGER.info("Companion: mic-patch hook reached (macOS detected)");
                 if (!Boolean.TRUE.equals(com.example.companion.CompanionConfig.TTS_PATCH_LAUNCHER.get())) {
                     LOGGER.info("Companion: mic-patch is DISABLED in config — skipping (enable it in Settings to patch the launcher)");
                     return;
