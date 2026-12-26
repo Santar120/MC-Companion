@@ -493,6 +493,10 @@ public final class CompanionManager {
     /** Stops the local skin server when the server shuts down (so it doesn't linger). */
     private static void onServerStopping(final ServerStoppingEvent event) {
         LocalSkinServer.stop();
+        // Clear per-world state so a new world starts fresh (otherwise the old companion's state
+        // lingers in STATES and blocks auto-spawn in the new world).
+        STATES.clear();
+        designatedAreas = null;
     }
 
     /**
