@@ -11,7 +11,9 @@ All notable changes to this project will be documented in this file.
   speed you do, and drops back to a walk as it closes in.
 - **Woodcutter job** (`wood`) — chops nearby trees and collects the wood. Works anywhere (scans for
   logs within ~8 blocks), uses an axe if it has one, and deposits collected wood into a nearby chest.
-  Set it with `set_job('wood')` near some trees.
+  Set it with `set_job('wood')` near some trees. It now **looks at the log, walks toward it, swings
+  its arm, and plays the break particles + sound** so the chopping is visible/audible instead of the
+  block instantly vanishing.
 - **General item pickup** — the companion picks up dropped items near it (tools, wood, mob drops,
   food) into its inventory, like a player. This is how you give it items: just drop them at its feet
   (e.g. throw it an axe and it'll grab it).

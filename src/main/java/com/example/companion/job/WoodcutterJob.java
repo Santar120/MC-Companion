@@ -95,16 +95,19 @@ public final class WoodcutterJob {
             return statusNoTrees(chopped);
         }
 
-        // Move toward the log if it's out of reach.
+        // Move toward the log if it's out of reach, keeping an eye on it while we walk.
         final Vec3 logCenter = Vec3.atCenterOf(logPos);
         if (face.position().distanceTo(logCenter) > CHOP_REACH) {
             if (brain.getNavigation().isDone() || brain.getNavigation().getPath() == null) {
                 brain.getNavigation().moveTo(logCenter.x, logCenter.y, logCenter.z, 1.0);
             }
+            // Look at the log we're heading toward (so it faces the tree while walking).
+            aimAt(brain, face, logCenter);
             return "walking to a tree (" + chopped + " chopped)";
         }
 
-        // Chop the log.
+        // In reach: face the log, swing the axe, and chop it.
+        aimAt(brain, face, logCenter);
         chopLog(level, face, logPos);
         chopped++;
         depositIfNeeded(level, face);
@@ -141,6 +144,25 @@ public final class WoodcutterJob {
     }
 
     /**
+     * Aims the companion at a world position so the visible face looks at it. We set the <b>brain's</b>
+     * yaw/pitch (the brain syncs its rotation to the face every tick, so this is what actually sticks)
+     * and also call {@code face.lookAt} as a belt-and-suspenders. Without setting the brain's rotation,
+     * the per-tick sync would snap the face back to the brain's (movement) direction.
+     */
+    private static void aimAt(final net.minecraft.world.entity.Mob brain, final Mannequin face,
+                              final Vec3 target) {
+        final Vec3 from = brain.getEyePosition();
+        final Vec3 to = target.subtract(from);
+        // Yaw to face the target (MC yaw: 0 = +Z/south, increasing toward -X/west).
+        final float yaw = (float) (Math.toDegrees(Math.atan2(-to.x, to.z)));
+        // The brain syncs YRot/YHeadRot to the face each tick, so setting these is what makes the
+        // visible face turn toward the log. face.lookAt then sets the face's pitch (not synced).
+        brain.setYRot(yaw);
+        brain.setYHeadRot(yaw);
+        face.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, target);
+    }
+
+    /**
      * Breaks the log at the position, collecting the wood (and any sapling/apples) into the
      * companion's inventory. Uses an axe if it has one (faster + damages the axe), else bare hands.
      */
@@ -148,6 +170,15 @@ public final class WoodcutterJob {
         final BlockState state = level.getBlockState(pos);
         // Compute the drop (the log itself; leaves/saplings handled by the block's own drops).
         final ItemStack drop = new ItemStack(state.getBlock().asItem());
+
+        // Play the visible chopping animation: swing the arm (the Mannequin face is what the player
+        // sees), so it looks like it's actually hitting the block rather than instantly deleting it.
+        face.swing(net.minecraft.world.InteractionHand.MAIN_HAND,
+            net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
+
+        // Play the block's break particles + sound (the "crack" feedback) so the chop reads visually
+        // and audibly, instead of the block just vanishing silently. (levelEvent 2001 = block break.)
+        state.getBlock().spawnDestroyByEntityParticles(level, face, pos, state);
 
         // Break the block with natural drops collected manually into the inventory.
         // (destroyBlock with drops=false would lose them, so we collect via loot-like manual adds.)
