@@ -169,7 +169,8 @@ public final class OsTts {
             return;
         }
 
-        // 1. If the background thread produced audio, play it positionally now (render thread).
+        // 1. If the background thread produced audio, play it positionally now (render thread) through
+        //    Minecraft's own audio pipeline (ChannelAccess), which handles 3D panning/volume correctly.
         final byte[] pcm = pendingPcm;
         if (pcm != null) {
             pendingPcm = null; // claim it
@@ -179,19 +180,9 @@ public final class OsTts {
                 final double x = companion != null ? companion.getX() : mc.player.getX();
                 final double y = companion != null ? companion.getY() : mc.player.getY();
                 final double z = companion != null ? companion.getZ() : mc.player.getZ();
-                // Capture the camera (listener) position/orientation so the FIRST play is positioned
-                // correctly (otherwise the listener defaults to the origin and the source is out of range).
-                final net.minecraft.client.Camera camera = mc.gameRenderer.mainCamera();
-                final org.joml.Vector3fc forward = camera.forwardVector();
-                final org.joml.Vector3fc up = camera.upVector();
-                LOGGER.info("TTS: playing positional audio at ({}, {}, {}), listener at ({}, {}, {})",
-                    String.format("%.1f", x), String.format("%.1f", y), String.format("%.1f", z),
-                    String.format("%.1f", mc.player.getX()), String.format("%.1f", mc.player.getY()),
-                    String.format("%.1f", mc.player.getZ()));
-                OpenAlPositionalPlayer.playPositional(pcm, pendingSampleRate, x, y, z,
-                    mc.player.getX(), mc.player.getY(), mc.player.getZ(),
-                    new float[]{forward.x(), forward.y(), forward.z()},
-                    new float[]{up.x(), up.y(), up.z()});
+                LOGGER.info("TTS: playing positional audio at ({}, {}, {}) via Minecraft's audio pipeline",
+                    String.format("%.1f", x), String.format("%.1f", y), String.format("%.1f", z));
+                MinecraftAudioPlayer.playPositional(pcm, pendingSampleRate, x, y, z, id);
                 activeCompanionId = id;
             } catch (final Throwable t) {
                 LOGGER.info("TTS: positional playback threw: {}", t.toString());
@@ -210,29 +201,10 @@ public final class OsTts {
             return;
         }
 
-        // 2. Otherwise, keep tracking the companion + listener so the 3D panning/volume stay correct
-        //    as the player moves. Update the position EVERY tick (don't gate on isPlaying(), which is
-        //    a blocking cross-thread call and could drop updates); OpenAlPositionalPlayer.updatePosition
-        //    is a no-op if nothing is playing.
-        final java.util.UUID id = activeCompanionId;
-        if (id == null) {
-            return;
-        }
-        final net.minecraft.world.entity.Entity companion = mc.level.getEntity(id);
-        if (companion == null) {
-            activeCompanionId = null;
-            return;
-        }
-        // Capture the camera's forward/up vectors for correct 3D panning (so "left/right" matches
-        // where you're actually looking).
-        final net.minecraft.client.Camera camera = mc.gameRenderer.mainCamera();
-        final org.joml.Vector3fc forward = camera.forwardVector();
-        final org.joml.Vector3fc up = camera.upVector();
-        OpenAlPositionalPlayer.updatePosition(
-            companion.getX(), companion.getY(), companion.getZ(),
-            mc.player.getX(), mc.player.getY(), mc.player.getZ(),
-            new float[]{forward.x(), forward.y(), forward.z()},
-            new float[]{up.x(), up.y(), up.z()});
+        // 2. Keep the playing sound tracking the companion (it may move while speaking). The listener
+        //    (player) position/orientation is handled automatically by Minecraft's SoundEngine, so we
+        //    only update the source position. No-op if nothing is playing.
+        MinecraftAudioPlayer.tickPositional();
     }
 
     /** Whether TTS is currently speaking. */
@@ -246,7 +218,7 @@ public final class OsTts {
      */
     public static void stopAll() {
         try {
-            OpenAlPositionalPlayer.stop();
+            MinecraftAudioPlayer.stop();
         } catch (final Throwable ignored) {
         }
         activeCompanionId = null;
