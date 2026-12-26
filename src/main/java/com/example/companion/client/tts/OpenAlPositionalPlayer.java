@@ -67,6 +67,10 @@ final class OpenAlPositionalPlayer {
             try {
                 loadBuffer(pcm, sampleRate);
                 ensureSource();
+                // CRITICAL: attach the buffer to the source. Without this, the source has no audio
+                // and alSourcePlay leaves it STOPPED (state 4116) — no sound. Re-attach every play
+                // because loadBuffer deletes the old buffer.
+                AL10.alSourcei(sourceId, AL10.AL_BUFFER, bufferId);
                 AL10.alSource3f(sourceId, AL10.AL_POSITION, (float) x, (float) y, (float) z);
                 AL10.alSourcef(sourceId, AL10.AL_PITCH, 1.0f);
                 AL10.alSourcef(sourceId, AL10.AL_GAIN, 1.0f);
