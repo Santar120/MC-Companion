@@ -206,11 +206,16 @@ public final class CompanionAgent {
                         return;
                     }
                     if (bubbles) {
-                        // Send the bubble to nearby players; anyone farther than bubbleRange gets chat.
+                        // Send the bubble to nearby players; the CLIENT fades it by distance (so it's
+                        // "quieter" farther away). Send within a generous range so the fade is visible;
+                        // anyone beyond that gets it in chat instead.
                         final net.minecraft.world.phys.Vec3 companionPos = companion.position();
+                        // Use at least the configured bubbleRange, but no less than the client's fade-out
+                        // distance (~24 blocks) so the distance fade is actually visible.
+                        final int sendRange = Math.max(bubbleRange, 24);
                         for (final net.minecraft.server.level.ServerPlayer player : srv.getPlayerList().getPlayers()) {
                             final double distSq = player.position().distanceToSqr(companionPos);
-                            if (distSq <= (double) bubbleRange * bubbleRange) {
+                            if (distSq <= (double) sendRange * sendRange) {
                                 CompanionSpeechPacket.sendToPlayer(companion, player, finalMessage);
                             } else {
                                 player.sendSystemMessage(
@@ -407,6 +412,12 @@ public final class CompanionAgent {
         sb.append("Use the 'set_job' tool to switch jobs when the conversation calls for it, and ")
             .append("'view_job' to check your current job. Use 'say' to speak to the player (it shows ")
             .append("as a speech bubble). Use 'peek' to get a sense of your surroundings.\n");
+        sb.append("IMPORTANT — actually DO things, don't just talk about them: when the player asks you ")
+            .append("to follow them, guard, fish, farm, etc., you MUST call the 'set_job' tool to actually ")
+            .append("switch to that job (e.g. set_job with job='follow'). Saying 'I'm following you!' in ")
+            .append("chat does NOTHING — only the set_job tool makes you move. 'follow' and 'idle' are ")
+            .append("always available (no designated area needed). Call the tool AND briefly acknowledge ")
+            .append("it in chat.\n");
         sb.append("Keep responses short and conversational — you're a companion, not a narrator.\n");
         return sb.toString();
     }
@@ -424,12 +435,12 @@ public final class CompanionAgent {
               "required": ["message"]
             }
             """));
-        tools.add(toolSpec("set_job", "Switch to a different job. Only jobs whose destination is designated can be set.",
+        tools.add(toolSpec("set_job", "Switch to a different job. CALL THIS TOOL to actually change jobs — talking about it in chat does nothing. 'follow', 'idle', and 'guard' are always available; area-based jobs (fish/farm/etc.) need a designated area first.",
             """
             {
               "type": "object",
               "properties": {
-                "job": { "type": "string", "description": "The job id to switch to (e.g. 'follow', 'idle', 'guard')." }
+                "job": { "type": "string", "description": "The job id to switch to (e.g. 'follow', 'idle', 'guard', 'fish', 'farm')." }
               },
               "required": ["job"]
             }

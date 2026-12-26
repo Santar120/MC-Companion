@@ -39,6 +39,25 @@ public final class CompanionSpeechBubbles {
     private static final long FADE_MS = 1200;
     /** Maximum characters shown per line before wrapping. */
     private static final int MAX_LINE_WIDTH = 180;
+    /** Distance (blocks) at which the bubble is fully opaque (closer than this = full alpha). */
+    private static final double FADE_NEAR = 6.0;
+    /** Distance (blocks) at which the bubble is fully faded out (farther than this = invisible). */
+    private static final double FADE_FAR = 24.0;
+
+    /**
+     * Distance-based fade factor (1.0 = fully visible, 0.0 = invisible). Full opacity within
+     * {@link #FADE_NEAR} blocks, fading linearly to invisible by {@link #FADE_FAR} blocks, so the
+     * bubble is "quieter" as the companion gets farther away.
+     */
+    private static float distanceFadeFactor(final double distance) {
+        if (distance <= FADE_NEAR) {
+            return 1.0f;
+        }
+        if (distance >= FADE_FAR) {
+            return 0.0f;
+        }
+        return (float) ((FADE_FAR - distance) / (FADE_FAR - FADE_NEAR));
+    }
 
     /** One floating bubble: an entity, its message, and when it was shown. */
     private static final class Bubble {
@@ -118,20 +137,30 @@ public final class CompanionSpeechBubbles {
                         continue; // Off-screen.
                     }
 
-                    drawBubble(graphics, minecraft.font, bubble, screenX, screenY, now);
+                    // Distance-based fade: the bubble is fully visible up close and fades out as the
+                    // companion gets farther away (so it's "quieter" at a distance, per the player).
+                    final double distance = minecraft.player.position().distanceTo(entity.position());
+                    final float distanceFade = distanceFadeFactor(distance);
+                    drawBubble(graphics, minecraft.font, bubble, screenX, screenY, now, distanceFade);
                 }
             }
         }
 
         /** Draws one bubble centered at (centerX, bottomY). */
         private void drawBubble(final GuiGraphicsExtractor graphics, final Font font,
-                                final Bubble bubble, final int centerX, final int bottomY, final long now) {
+                                final Bubble bubble, final int centerX, final int bottomY, final long now,
+                                final float distanceFade) {
             final long age = now - bubble.shownAt;
             // Fade alpha: full opacity, then fade out over the last FADE_MS.
             int alpha = 255;
             if (age > BUBBLE_LIFETIME_MS - FADE_MS) {
                 final float fadeProgress = (float) (age - (BUBBLE_LIFETIME_MS - FADE_MS)) / FADE_MS;
                 alpha = (int) (255 * (1.0f - Math.min(1.0f, fadeProgress)));
+            }
+            // Apply the distance fade (1.0 up close, fading toward 0 at range) on top of the lifetime fade.
+            alpha = (int) (alpha * Math.max(0.0f, Math.min(1.0f, distanceFade)));
+            if (alpha <= 8) {
+                return; // Effectively invisible — skip drawing.
             }
             final int bgColor = (alpha << 24) | 0x101418; // near-black, translucent
             final int textColor = (alpha << 24) | 0xFFFFFF;
