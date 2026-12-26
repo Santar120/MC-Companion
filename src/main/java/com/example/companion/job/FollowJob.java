@@ -111,8 +111,10 @@ public final class FollowJob {
 
     /**
      * Applies a direct movement nudge toward the target, bypassing the (stuck) pathfinder. This is the
-     * fallback that gets the companion out of tight spots like water corners, where A* pathfinding
-     * can't find a route. It moves the brain directly toward the player each tick while stuck.
+     * fallback that gets the companion out of tight spots like water corners or 90° block corners,
+     * where A* pathfinding can't find a route. It moves the brain directly toward the player each tick
+     * while stuck, and <b>jumps</b> when on the ground so it can hop over a corner obstacle it's
+     * wedged against (instead of just pressing into it).
      */
     private void nudgeToward(final net.minecraft.world.entity.Mob brain, final Vec3 targetPos) {
         final Vec3 to = targetPos.subtract(brain.position());
@@ -124,12 +126,25 @@ public final class FollowJob {
         final double speed = 0.25;
         final double nx = to.x / horizontal * speed;
         final double nz = to.z / horizontal * speed;
-        // Keep it from sinking/falling: if in water, hold roughly level; otherwise let gravity act.
-        double ny = brain.getDeltaMovement().y;
-        if (brain.isInWater() && ny < 0.0) {
-            ny = 0.02; // gentle upward nudge so it doesn't sink while unsticking
+
+        if (brain.isInWater()) {
+            // In water: swim toward the player, holding roughly level (gentle lift so it doesn't sink).
+            double ny = brain.getDeltaMovement().y;
+            if (ny < 0.0) {
+                ny = 0.02;
+            }
+            brain.setDeltaMovement(nx, ny, nz);
+        } else if (brain.onGround()) {
+            // On the ground and stuck: JUMP toward the player so it can hop over a corner obstacle
+            // (e.g. a 90° block corner) it's wedged against, rather than just pressing into it.
+            // jumpFromGround() applies the vertical jump impulse; we add the horizontal push toward
+            // the player so it leaps in the right direction.
+            brain.setDeltaMovement(nx, brain.getDeltaMovement().y, nz);
+            brain.jumpFromGround();
+        } else {
+            // Airborne: keep pushing toward the player (gravity handles the rest).
+            brain.setDeltaMovement(nx, brain.getDeltaMovement().y, nz);
         }
-        brain.setDeltaMovement(nx, ny, nz);
         // Also clear any stuck path so the pathfinder retries fresh next time.
         brain.getNavigation().stop();
     }
