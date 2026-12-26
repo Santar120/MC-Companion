@@ -60,6 +60,11 @@ All notable changes to this project will be documented in this file.
 - **`/dm` direct messages** — privately message a companion with `/dm <name> <message>`; the reply
   comes back as a **DM only you see** (not a public speech bubble), and it works at **any distance**
   (no hearing limit). Nearby public chat still works as before — `/dm` is the explicit private option.
+- **Personality-driven secret-keeping** — the companion treats private things you tell it as
+  confidential, and its **personality** decides what to do with them: a mischievous one might let a
+  secret slip as a joke or piece of gossip (occasionally, playfully), a loyal one guards them and
+  never reveals them, and a neutral one keeps them reasonably. Secrets are inferred from context — no
+  special command needed.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and
   works (faster when sprinting or working a job). It eats food from its inventory automatically when
   hungry. It will **never starve to death** — at 0 hunger it just moves slower (slowness effect) and
