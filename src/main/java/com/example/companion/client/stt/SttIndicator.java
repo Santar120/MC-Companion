@@ -25,6 +25,8 @@ public final class SttIndicator {
     private static final int BAR_HEIGHT = 5;
     /** How far above the vanilla XP bar position this indicator sits. */
     private static final int ABOVE_XP_OFFSET = 14;
+    /** Max width (px) for transcription text before it wraps onto multiple lines. */
+    private static final int MAX_TEXT_WIDTH = 220;
 
     private static boolean registered = false;
 
@@ -87,17 +89,27 @@ public final class SttIndicator {
                 graphics.fill(centerX + halfFill - 1, barY, centerX + halfFill, barY + BAR_HEIGHT, 0xFF8B0000);
             }
 
-            // 3. Live partial transcription text above the bar (if anything recognized yet). Show
-            //    just the clean text (no quotes/ellipsis clutter).
+            // 3. Live partial transcription text above the bar (if anything recognized yet). Wrap
+            //    long text onto multiple lines so it stays on screen (instead of one long line that
+            //    runs off the edge). Show just the clean words (no quotes/ellipsis clutter).
             final String partial = VoskRuntime.getPartialText();
             if (partial != null && !partial.isBlank()) {
-                final int textY = barY - 12;
-                final String text = partial.trim();
-                final int textWidth = mc.font.width(text);
-                // Shadow-ish backdrop so it's readable over any background.
-                graphics.fill(centerX - textWidth / 2 - 3, textY - 2,
-                    centerX + textWidth / 2 + 3, textY + 10, 0x90000000);
-                graphics.text(mc.font, text, centerX - textWidth / 2, textY, 0xFFFFE0E0);
+                final java.util.List<String> lines = wrapText(mc.font, partial.trim(), MAX_TEXT_WIDTH);
+                final int lineHeight = 10;
+                final int totalHeight = lines.size() * lineHeight;
+                // Anchor the block so its BOTTOM sits just above the bar (grows upward as it wraps).
+                int textY = barY - 6 - totalHeight;
+                // Backdrop sized to the widest line.
+                int maxWidth = 0;
+                for (final String line : lines) {
+                    maxWidth = Math.max(maxWidth, mc.font.width(line));
+                }
+                graphics.fill(centerX - maxWidth / 2 - 3, textY - 2,
+                    centerX + maxWidth / 2 + 3, textY + totalHeight + 2, 0x90000000);
+                for (final String line : lines) {
+                    graphics.text(mc.font, line, centerX - mc.font.width(line) / 2, textY, 0xFFFFE0E0);
+                    textY += lineHeight;
+                }
             }
 
             // 4. If the mic has been silent for a while AND no audio has EVER been detected during
@@ -146,13 +158,18 @@ public final class SttIndicator {
             final int centerX = graphics.guiWidth() / 2;
             final int seconds = SttController.getPendingSecondsRemaining();
 
-            final String messageLine = pending;
+            // Wrap the message onto multiple lines so long transcriptions stay on screen.
+            final java.util.List<String> messageLines = wrapText(mc.font, pending, MAX_TEXT_WIDTH);
             final String hintLine = "Sending in " + seconds + "s — hold key to redo, tap to cancel";
 
             final int lineHeight = 11;
             final int padding = 6;
-            final int boxWidth = Math.max(mc.font.width(messageLine), mc.font.width(hintLine)) + padding * 2;
-            final int boxHeight = lineHeight * 2 + padding * 2;
+            int messageWidth = 0;
+            for (final String line : messageLines) {
+                messageWidth = Math.max(messageWidth, mc.font.width(line));
+            }
+            final int boxWidth = Math.max(messageWidth, mc.font.width(hintLine)) + padding * 2;
+            final int boxHeight = (messageLines.size() * lineHeight) + lineHeight + padding * 2;
             // Position above the XP bar area (same region as the activity bar), a bit higher so it's
             // clearly visible.
             final int boxY = graphics.guiHeight() - 22 - ABOVE_XP_OFFSET - boxHeight - 10;
@@ -162,11 +179,45 @@ public final class SttIndicator {
             graphics.fill(boxX - 2, boxY - 2, boxX + boxWidth + 2, boxY + boxHeight + 2, 0xE055FF55);
             graphics.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xE0101418);
 
-            // Message line (bright white, bold-ish), then hint line (dimmer, with countdown).
-            graphics.text(mc.font, messageLine, centerX - mc.font.width(messageLine) / 2,
-                boxY + padding, 0xFFFFFF);
+            // Message lines (bright white), then the hint line (dimmer, with countdown).
+            int textY = boxY + padding;
+            for (final String line : messageLines) {
+                graphics.text(mc.font, line, centerX - mc.font.width(line) / 2, textY, 0xFFFFFF);
+                textY += lineHeight;
+            }
             graphics.text(mc.font, hintLine, centerX - mc.font.width(hintLine) / 2,
-                boxY + padding + lineHeight, 0xFFAAAAAA);
+                textY, 0xFFAAAAAA);
         }
+    }
+
+    /**
+     * Wraps text into lines no wider than {@code maxWidth} pixels, breaking on spaces. Returns a
+     * list of lines (at least one). Used so long transcriptions wrap onto multiple lines instead of
+     * running off the screen as a single line.
+     */
+    private static java.util.List<String> wrapText(final net.minecraft.client.gui.Font font,
+                                                   final String text, final int maxWidth) {
+        final java.util.List<String> lines = new java.util.ArrayList<>();
+        if (text == null || text.isEmpty()) {
+            lines.add("");
+            return lines;
+        }
+        final String[] words = text.split(" ");
+        final StringBuilder current = new StringBuilder();
+        for (final String word : words) {
+            final String candidate = current.isEmpty() ? word : current + " " + word;
+            if (font.width(candidate) > maxWidth && !current.isEmpty()) {
+                lines.add(current.toString());
+                current.setLength(0);
+                current.append(word);
+            } else {
+                current.setLength(0);
+                current.append(candidate);
+            }
+        }
+        if (!current.isEmpty()) {
+            lines.add(current.toString());
+        }
+        return lines;
     }
 }
