@@ -45,6 +45,7 @@ public final class CompanionConfig {
     public static final ForgeConfigSpec.ConfigValue<Boolean> STT_ENABLED;
     public static final ForgeConfigSpec.ConfigValue<String> STT_LANGUAGE;
     public static final ForgeConfigSpec.ConfigValue<String> STT_KEY;
+    public static final ForgeConfigSpec.ConfigValue<String> STT_MODEL_SIZE;
 
     static {
         final ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -121,6 +122,10 @@ public final class CompanionConfig {
         STT_KEY = builder
             .comment("The push-to-talk key (a GLFW key name, e.g. 'o', 'v', 'b', or a mouse button like 'mouse_left'). Default 'o'. Also configurable in the vanilla Controls menu.")
             .define("key", "o");
+        STT_MODEL_SIZE = builder
+            .comment("Model accuracy tier: 'small' (~40MB, fast, default), 'medium' (~130MB, better accuracy), or 'large' (1.5GB+, best accuracy but needs lots of RAM). WARNING: medium/large are much larger and use more memory — only use them if you need better accuracy and have the RAM. Not every language has a medium/large model; those fall back to small.")
+            .define("model_size", "small", v -> v instanceof String s
+                && (s.equals("small") || s.equals("medium") || s.equals("large")));
 
         builder.pop();
         SPEC = builder.build();

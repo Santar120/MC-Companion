@@ -57,6 +57,7 @@ public final class CompanionConfigScreen extends Screen {
     private Checkbox sttEnabledBox;
     private EditBox sttLanguageBox;
     private EditBox sttKeyBox;
+    private EditBox sttModelSizeBox;
 
     /** Which page is currently shown: 0 = Settings, 1 = Spawn, 2 = Skin, 3 = Voice. */
     private int page = 0;
@@ -189,6 +190,22 @@ public final class CompanionConfigScreen extends Screen {
 
         y = this.row("Language (model)", labelX, y, CompanionConfig.STT_LANGUAGE.get(), box -> this.sttLanguageBox = box, fieldX);
         y = this.row("Push-to-talk key", labelX, y, CompanionConfig.STT_KEY.get(), box -> this.sttKeyBox = box, fieldX);
+
+        y = this.section("Model accuracy", tableX, y);
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("small (~40MB, fast) | medium (~130MB) | large (1.5GB+, best).")
+                .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("WARNING: medium/large are much larger and use more RAM — only")
+                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
+        y += 12;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("use them if you need better accuracy. Not every language has them.")
+                .withStyle(Style.EMPTY.withColor(0xFF5555)), this.font));
+        y += 14;
+
+        y = this.row("Model size (small/medium/large)", labelX, y, CompanionConfig.STT_MODEL_SIZE.get(), box -> this.sttModelSizeBox = box, fieldX);
 
         this.addFooterButtons(this.height - 24);
     }
@@ -330,6 +347,13 @@ public final class CompanionConfigScreen extends Screen {
             }
             if (this.sttKeyBox != null) {
                 CompanionConfig.STT_KEY.set(this.sttKeyBox.getValue());
+            }
+            if (this.sttModelSizeBox != null) {
+                final String size = this.sttModelSizeBox.getValue().trim().toLowerCase();
+                if (size.equals("small") || size.equals("medium") || size.equals("large")) {
+                    CompanionConfig.STT_MODEL_SIZE.set(size);
+                }
+                // Ignore invalid input; keep the previous value.
             }
         }
     }

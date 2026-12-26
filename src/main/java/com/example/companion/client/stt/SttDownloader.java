@@ -55,18 +55,18 @@ public final class SttDownloader {
         return sttDir().resolve("natives");
     }
 
-    public static Path modelDir(final String language) {
-        return sttDir().resolve("models").resolve(language);
+    public static Path modelDir(final String language, final String size) {
+        return sttDir().resolve("models").resolve(language).resolve(size);
     }
 
     public static boolean areLibsDownloaded() {
         return Files.exists(voskJar()) && Files.exists(jnaJar());
     }
 
-    public static boolean isModelDownloaded(final String language) {
+    public static boolean isModelDownloaded(final String language, final String size) {
         // The model zip extracts into a single nested folder (e.g. vosk-model-small-en-us-0.15/),
-        // so the actual model files live one level below the language directory.
-        final Path dir = modelDir(language);
+        // so the actual model files live one level below the size directory.
+        final Path dir = modelDir(language, size);
         if (!Files.isDirectory(dir)) {
             return false;
         }
@@ -78,8 +78,8 @@ public final class SttDownloader {
     }
 
     /** Returns the directory that actually contains the model files (the nested folder inside). */
-    public static Path modelRoot(final String language) {
-        final Path dir = modelDir(language);
+    public static Path modelRoot(final String language, final String size) {
+        final Path dir = modelDir(language, size);
         try (final var stream = Files.list(dir)) {
             final Path found = stream
                 .filter(p -> Files.isDirectory(p) && Files.exists(p.resolve("conf").resolve("model.conf")))
@@ -90,7 +90,7 @@ public final class SttDownloader {
             }
         } catch (final IOException ignored) {
         }
-        // Fall back to the language dir itself (in case the model was placed flat).
+        // Fall back to the size dir itself (in case the model was placed flat).
         return dir;
     }
 
@@ -147,40 +147,67 @@ public final class SttDownloader {
         }
     }
 
-    /** Downloads + extracts the speech model for the language. Call from a background thread. */
-    public static boolean downloadModel(final String language) {
-        if (isModelDownloaded(language)) {
+    /**
+     * Downloads + extracts the speech model for the language at the requested accuracy tier.
+     * If the language has no model at that tier, it falls back to the small model. Call from a
+     * background thread.
+     */
+    public static boolean downloadModel(final String language, final String size) {
+        // Resolve the actual tier to use (fall back to small if the requested tier is unavailable).
+        String tier = (size == null || size.isBlank()) ? "small" : size.toLowerCase();
+        if (!tier.equals("small") && !tier.equals("medium") && !tier.equals("large")) {
+            tier = "small";
+        }
+        String modelZipName = modelNameFor(language, tier);
+        if (modelZipName == null) {
+            // No model at this tier — fall back to small.
+            LOGGER.info("STT: no '{}' model for '{}', falling back to small", tier, language);
+            tier = "small";
+            modelZipName = modelNameFor(language, tier);
+        }
+        if (modelZipName == null) {
+            LOGGER.error("STT: no model for language '{}'", language);
+            return false;
+        }
+        if (isModelDownloaded(language, tier)) {
             return true;
         }
         try {
-            final String modelZipName = modelNameForLanguage(language);
-            if (modelZipName == null) {
-                LOGGER.error("STT: no model for language '{}'", language);
-                return false;
-            }
             final Path zipPath = sttDir().resolve(modelZipName);
             if (!Files.exists(zipPath)) {
                 LOGGER.info("STT: downloading model {} ...", modelZipName);
                 download(VOSK_MODELS_BASE + "/" + modelZipName, zipPath);
             }
-            final Path target = modelDir(language);
+            final Path target = modelDir(language, tier);
             Files.createDirectories(target.getParent());
             LOGGER.info("STT: extracting model to {} ...", target);
             extractZip(zipPath, target);
             Files.deleteIfExists(zipPath);
             LOGGER.info("STT: model ready");
-            return isModelDownloaded(language);
+            return isModelDownloaded(language, tier);
         } catch (final Exception e) {
             LOGGER.error("STT: failed to download model for '{}'", language, e);
             return false;
         }
     }
 
-    private static String modelNameForLanguage(final String language) {
+    /**
+     * Returns the model zip name for a language at a given accuracy tier, or null if that language
+     * has no model at that tier. Tiers:
+     * <ul>
+     *   <li><b>small</b> — ~40MB, fast, runs anywhere (default).</li>
+     *   <li><b>medium</b> — ~130MB, better accuracy (the "lgraph" big-graph variant where available).</li>
+     *   <li><b>large</b> — 1.5GB+, best accuracy, needs lots of RAM (server-grade models).</li>
+     * </ul>
+     * Not every language has a medium/large model; callers should fall back to small.
+     */
+    private static String modelNameFor(final String language, final String tier) {
         if (language == null) {
             return null;
         }
-        return switch (language.toLowerCase()) {
+        final String lang = language.toLowerCase();
+        // Small models (all languages).
+        final String small = switch (lang) {
             case "en-us", "en_us", "english", "en" -> "vosk-model-small-en-us-0.15.zip";
             case "en-gb", "en_gb", "british" -> "vosk-model-small-en-us-0.15.zip";
             case "en-in", "en_in", "indian" -> "vosk-model-small-en-in-0.4.zip";
@@ -198,6 +225,24 @@ public final class SttDownloader {
             case "tr", "tr-tr", "turkish" -> "vosk-model-small-tr-0.3.zip";
             case "vi", "vi-vn", "vietnamese" -> "vosk-model-small-vi-0.4.zip";
             default -> null;
+        };
+        // Medium models: the "lgraph" (big-graph) variants where they exist (~130MB).
+        final String medium = switch (lang) {
+            case "en-us", "en_us", "english", "en" -> "vosk-model-en-us-0.22-lgraph.zip";
+            default -> null;
+        };
+        // Large models: server-grade high-accuracy models (1.5GB+, lots of RAM).
+        final String large = switch (lang) {
+            case "en-us", "en_us", "english", "en" -> "vosk-model-en-us-0.22.zip";
+            case "cn", "zh", "zh-cn", "chinese" -> "vosk-model-cn-0.22.zip";
+            case "ru", "ru-ru", "russian" -> "vosk-model-ru-0.42.zip";
+            case "fr", "fr-fr", "french" -> "vosk-model-fr-0.22.zip";
+            default -> null;
+        };
+        return switch (tier) {
+            case "medium" -> medium != null ? medium : small;
+            case "large" -> large != null ? large : small;
+            default -> small;
         };
     }
 

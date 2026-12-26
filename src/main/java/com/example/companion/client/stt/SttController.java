@@ -113,9 +113,10 @@ public final class SttController {
             return;
         }
         final String language = CompanionConfig.STT_LANGUAGE.get();
+        final String size = CompanionConfig.STT_MODEL_SIZE.get();
         net.minecraft.util.Util.backgroundExecutor().execute(() -> {
             LOGGER.info("STT: voice input enabled — preparing speech files (one-time download)...");
-            final boolean ready = VoskRuntime.ensureReady(language);
+            final boolean ready = VoskRuntime.ensureReady(language, size);
             LOGGER.info("STT: speech files ready={}", ready);
         });
     }
@@ -127,8 +128,9 @@ public final class SttController {
         }
         initializing = true;
         final String language = CompanionConfig.STT_LANGUAGE.get();
+        final String size = CompanionConfig.STT_MODEL_SIZE.get();
         net.minecraft.util.Util.backgroundExecutor().execute(() -> {
-            final boolean ready = VoskRuntime.ensureReady(language);
+            final boolean ready = VoskRuntime.ensureReady(language, size);
             LOGGER.info("STT: Vosk ready={}", ready);
             initializing = false;
         });

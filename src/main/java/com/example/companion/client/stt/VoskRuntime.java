@@ -21,7 +21,7 @@ public final class VoskRuntime {
 
     private static URLClassLoader classLoader;
     private static Object model; // org.vosk.Model
-    private static String loadedLanguage;
+    private static String loadedKey; // "language:size" of the currently loaded model
     private static boolean failed = false;
 
     private VoskRuntime() {}
@@ -30,7 +30,7 @@ public final class VoskRuntime {
      * Ensures Vosk is loaded (jars + native lib) and the model for the language is ready. Call from
      * a background thread. Returns true when ready to transcribe.
      */
-    public static synchronized boolean ensureReady(final String language) {
+    public static synchronized boolean ensureReady(final String language, final String size) {
         if (failed) {
             return false;
         }
@@ -43,16 +43,17 @@ public final class VoskRuntime {
                 return false;
             }
             // 2. Download the model (cached).
-            if (!SttDownloader.downloadModel(language)) {
+            if (!SttDownloader.downloadModel(language, size)) {
                 return false;
             }
             // 3. Load the Vosk + JNA jars into a classloader (once).
             if (classLoader == null) {
                 loadClassloader();
             }
-            // 4. Load the native lib + the model for the language (once per language).
-            if (model == null || !language.equals(loadedLanguage)) {
-                loadNativeAndModel(language);
+            // 4. Load the native lib + the model for the language (once per language+size).
+            final String key = language + ":" + size;
+            if (model == null || !key.equals(loadedKey)) {
+                loadNativeAndModel(language, size);
             }
             if (model == null) {
                 LOGGER.error("STT: Vosk model failed to load for language '{}'", language);
@@ -78,8 +79,8 @@ public final class VoskRuntime {
         LOGGER.info("STT: loaded Vosk + JNA jars into a runtime classloader");
     }
 
-    /** Loads the native lib and the Vosk model for the language (reflectively). */
-    private static void loadNativeAndModel(final String language) throws Exception {
+    /** Loads the native lib and the Vosk model for the language + size tier (reflectively). */
+    private static void loadNativeAndModel(final String language, final String size) throws Exception {
         // Load the native lib via JNA (LibVosk.loadLibrary or set the library path).
         // Vosk's LibVosk class loads the native lib; we point it at our natives folder.
         final Path nativesDir = SttDownloader.nativesDir();
@@ -90,10 +91,10 @@ public final class VoskRuntime {
         // Reflectively create org.vosk.Model(modelPath). The model zip extracts into a nested
         // folder, so point Vosk at the folder that actually contains conf/model.conf.
         final Class<?> modelClass = classLoader.loadClass("org.vosk.Model");
-        final Path modelPath = SttDownloader.modelRoot(language);
+        final Path modelPath = SttDownloader.modelRoot(language, size);
         model = modelClass.getConstructor(String.class).newInstance(modelPath.toString());
-        loadedLanguage = language;
-        LOGGER.info("STT: Vosk model loaded for language '{}'", language);
+        loadedKey = language + ":" + size;
+        LOGGER.info("STT: Vosk model loaded for language '{}' (tier '{}')", language, size);
     }
 
     /** Loads the platform native lib directly (best-effort; JNA may also handle it). */
