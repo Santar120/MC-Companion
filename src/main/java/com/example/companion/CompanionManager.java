@@ -230,9 +230,11 @@ public final class CompanionManager {
                         new com.example.companion.llm.LlmClient());
                     // Autonomous turn: a light nudge prompt so the companion can act on its own
                     // (report status, switch jobs, etc.) without the player saying anything.
+                    // Non-persistent: the autonomous check-in is an internal nudge and shouldn't
+                    // bloat the conversation with prompt/response messages every cycle.
                     agent.runTurn("(autonomous check-in: briefly consider your current job and whether "
                         + "anything needs your attention; if nothing does, say nothing by returning an "
-                        + "empty response.)");
+                        + "empty response.)", false);
                 } catch (final Exception e) {
                     LOGGER.error("Autonomous turn failed for companion {}", entry.getKey(), e);
                 } finally {

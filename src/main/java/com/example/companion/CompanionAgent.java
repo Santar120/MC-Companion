@@ -57,10 +57,25 @@ public final class CompanionAgent {
      * final text (or null on error). Must be called OFF the main thread.
      */
     public String runTurn(final String userMessage) {
-        // Add the user message to the history and persist it (crash-safe memory).
-        final CompanionState.Message userMsg = new CompanionState.Message("user", userMessage);
-        state.append(userMsg);
-        persist("user", userMessage, null, null, null);
+        return runTurn(userMessage, true);
+    }
+
+    /**
+     * Runs one conversation turn.
+     *
+     * @param userMessage the user/check-in message
+     * @param persistent  whether to append/persist this turn to the conversation history. Autonomous
+     *                    check-ins pass {@code false} so they don't bloat the conversation with
+     *                    internal nudge prompts (which would grow the context unbounded).
+     */
+    public String runTurn(final String userMessage, final boolean persistent) {
+        // Add the user message to the history (and persist it) only when persistent. Autonomous
+        // check-ins are internal nudges and shouldn't pollute the conversation.
+        if (persistent) {
+            final CompanionState.Message userMsg = new CompanionState.Message("user", userMessage);
+            state.append(userMsg);
+            persist("user", userMessage, null, null, null);
+        }
 
         final List<JsonObject> messages = buildWire();
         final JsonArray toolSpecs = buildToolSpecs();
@@ -86,7 +101,7 @@ public final class CompanionAgent {
             // No tool calls -> final response.
             if (!completion.hasToolCalls()) {
                 final String text = completion.text() != null ? completion.text().trim() : "";
-                if (!text.isEmpty()) {
+                if (!text.isEmpty() && persistent) {
                     state.append(new CompanionState.Message("assistant", text));
                     persist("assistant", text, null, null, null);
                 }
@@ -113,11 +128,13 @@ public final class CompanionAgent {
             assistantMessage.add("tool_calls", toolCallsArray);
             messages.add(assistantMessage);
 
-            final CompanionState.Message assistantToolCall = new CompanionState.Message(
-                "assistant", completion.text() == null ? "" : completion.text());
-            assistantToolCall.toolCalls = toolCallsArray;
-            state.append(assistantToolCall);
-            persist("assistant", completion.text() == null ? "" : completion.text(), null, null, toolCallsArray);
+            if (persistent) {
+                final CompanionState.Message assistantToolCall = new CompanionState.Message(
+                    "assistant", completion.text() == null ? "" : completion.text());
+                assistantToolCall.toolCalls = toolCallsArray;
+                state.append(assistantToolCall);
+                persist("assistant", completion.text() == null ? "" : completion.text(), null, null, toolCallsArray);
+            }
 
             // Execute the tool batch in order.
             int executed = 0;
@@ -132,11 +149,13 @@ public final class CompanionAgent {
                 toolMessage.addProperty("content", result);
                 messages.add(toolMessage);
 
-                final CompanionState.Message toolMsg = new CompanionState.Message("tool", result);
-                toolMsg.toolCallId = call.id();
-                toolMsg.toolName = call.name();
-                state.append(toolMsg);
-                persist("tool", result, call.name(), call.id(), null);
+                if (persistent) {
+                    final CompanionState.Message toolMsg = new CompanionState.Message("tool", result);
+                    toolMsg.toolCallId = call.id();
+                    toolMsg.toolName = call.name();
+                    state.append(toolMsg);
+                    persist("tool", result, call.name(), call.id(), null);
+                }
                 executed++;
             }
             steps += executed;
