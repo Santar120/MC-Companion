@@ -51,6 +51,14 @@ public final class CompanionAgent {
      */
     private java.util.UUID dmRecipient;
 
+    /**
+     * Whether the {@code say} tool was called during the current turn. Used so that if the model
+     * ends a turn with a plain-text final response (instead of calling {@code say}), we still deliver
+     * that text as the companion's reply — otherwise a text-only response would never reach the
+     * player. Reset at the start of each turn.
+     */
+    private boolean sayCalledThisTurn = false;
+
     public CompanionAgent(final MinecraftServer server, final Mannequin companion,
                           final CompanionState state, final LlmClient llmClient) {
         this.server = server;
@@ -85,6 +93,9 @@ public final class CompanionAgent {
      *                    internal nudge prompts (which would grow the context unbounded).
      */
     public String runTurn(final String userMessage, final boolean persistent) {
+        // Reset the per-turn "did say get called" tracker (so the plain-text fallback below only fires
+        // when the model didn't already speak via the say tool this turn).
+        sayCalledThisTurn = false;
         // Add the user message to the history (and persist it) only when persistent. Autonomous
         // check-ins are internal nudges and shouldn't pollute the conversation.
         if (persistent) {
@@ -120,6 +131,13 @@ public final class CompanionAgent {
                 if (!text.isEmpty() && persistent) {
                     state.append(new CompanionState.Message("assistant", text));
                     persist("assistant", text, null, null, null);
+                    // Fallback: if the model ended the turn with plain text WITHOUT calling the say
+                    // tool, still deliver that text as the companion's reply (DM if /dm, else public).
+                    // Otherwise a text-only response would never reach the player.
+                    if (!sayCalledThisTurn) {
+                        LOGGER.info("Model returned plain text without 'say' — delivering as reply");
+                        deliverMessage(text);
+                    }
                 }
                 return text;
             }
@@ -201,6 +219,73 @@ public final class CompanionAgent {
         return null;
     }
 
+    /**
+     * Delivers a message from the companion to the player(s): if this turn is a DM (dmRecipient set),
+     * it's sent <b>privately to that recipient</b> (only they see it); otherwise it goes out the normal
+     * public way (overhead speech bubble for nearby players, or chat for those farther / bubbles off).
+     * Used by both the {@code say} tool and the plain-text final-response fallback.
+     */
+    private void deliverMessage(final String message) {
+        if (message == null || message.isBlank()) {
+            return;
+        }
+        final String finalMessage = message;
+        final boolean bubbles = Boolean.TRUE.equals(CompanionConfig.SPEECH_BUBBLES.get());
+        final int bubbleRange = CompanionConfig.SPEECH_BUBBLE_RANGE.get();
+        server.execute(() -> {
+            final String speakerName = companion.getCustomName() != null
+                ? companion.getCustomName().getString() : "Companion";
+            final net.minecraft.server.MinecraftServer srv = companion.level().getServer();
+            if (srv == null) {
+                return;
+            }
+            // The companion is now actually speaking — clear the "Thinking..." bubble so it spans the
+            // whole pipeline (LLM processing AND up to the moment it talks), not just the response.
+            CompanionSpeechPacket.sendThinking(companion, false);
+
+            // DM mode: send the reply PRIVATELY to the recipient (only they see it).
+            if (dmRecipient != null) {
+                final net.minecraft.server.level.ServerPlayer recipient =
+                    srv.getPlayerList().getPlayer(dmRecipient);
+                if (recipient != null) {
+                    recipient.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                        "[" + speakerName + " → you] " + finalMessage));
+                    LOGGER.info("DM reply sent to {}: {}", recipient.getGameProfile().name(), finalMessage);
+                } else {
+                    LOGGER.warn("DM reply could not be sent: recipient {} not found online", dmRecipient);
+                }
+                return; // DM sent privately — don't also broadcast publicly.
+            }
+
+            if (bubbles) {
+                // Overhead bubble for nearby players (client fades it by distance); farther players get
+                // it in chat instead, so nothing is ever lost.
+                final net.minecraft.world.phys.Vec3 companionPos = companion.position();
+                int fadeFar = 24;
+                try {
+                    fadeFar = CompanionConfig.SPEECH_BUBBLE_FADE_FAR.get();
+                } catch (final Exception ignored) {
+                    // Config not loaded — use default.
+                }
+                final int sendRange = Math.max(bubbleRange, fadeFar);
+                for (final net.minecraft.server.level.ServerPlayer player : srv.getPlayerList().getPlayers()) {
+                    final double distSq = player.position().distanceToSqr(companionPos);
+                    if (distSq <= (double) sendRange * sendRange) {
+                        CompanionSpeechPacket.sendToPlayer(companion, player, finalMessage);
+                    } else {
+                        player.sendSystemMessage(
+                            net.minecraft.network.chat.Component.literal("[" + speakerName + "] " + finalMessage));
+                    }
+                }
+            } else {
+                // Bubbles off: broadcast the message to chat (prefixed with the name).
+                srv.getPlayerList().broadcastSystemMessage(
+                    net.minecraft.network.chat.Component.literal("[" + speakerName + "] " + finalMessage),
+                    false);
+            }
+        });
+    }
+
     /** Executes a single tool call and returns its result string for the LLM. */
     private String executeTool(final String name, final String arguments) {
         return switch (name) {
@@ -209,68 +294,8 @@ public final class CompanionAgent {
                 if (message == null || message.isBlank()) {
                     yield "Error: 'say' requires a non-empty 'message'.";
                 }
-                // Speech bubbles ON -> overhead bubble for nearby players; players too far away (or
-                // bubbles OFF) get the message in chat instead, so nothing is ever lost.
-                final String finalMessage = message;
-                final boolean bubbles = Boolean.TRUE.equals(CompanionConfig.SPEECH_BUBBLES.get());
-                final int bubbleRange = CompanionConfig.SPEECH_BUBBLE_RANGE.get();
-                server.execute(() -> {
-                    final String speakerName = companion.getCustomName() != null
-                        ? companion.getCustomName().getString() : "Companion";
-                    final net.minecraft.server.MinecraftServer srv = companion.level().getServer();
-                    if (srv == null) {
-                        return;
-                    }
-                    // The companion is now actually speaking — clear the "Thinking..." bubble so it
-                    // spans the whole pipeline (LLM processing AND up to the moment it talks), not just
-                    // the model's response.
-                    CompanionSpeechPacket.sendThinking(companion, false);
-
-                    // DM mode: this turn was triggered by /dm — send the reply PRIVATELY to the
-                    // recipient (only they see it), not as a public bubble/chat.
-                    if (dmRecipient != null) {
-                        final net.minecraft.server.level.ServerPlayer recipient =
-                            srv.getPlayerList().getPlayer(dmRecipient);
-                        if (recipient != null) {
-                            recipient.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                                "[" + speakerName + " → you] " + finalMessage));
-                            LOGGER.info("DM reply sent to {}: {}", recipient.getGameProfile().name(), finalMessage);
-                        } else {
-                            LOGGER.warn("DM reply could not be sent: recipient {} not found online", dmRecipient);
-                        }
-                        return; // DM sent privately — don't also broadcast publicly.
-                    }
-
-                    if (bubbles) {
-                        // Send the bubble to nearby players; the CLIENT fades it by distance (so it's
-                        // "quieter" farther away). Send within a generous range so the fade is visible;
-                        // anyone beyond that gets it in chat instead.
-                        final net.minecraft.world.phys.Vec3 companionPos = companion.position();
-                        // Use at least the configured bubbleRange, but no less than the client's
-                        // fade-out distance so the distance fade is actually visible.
-                        int fadeFar = 24;
-                        try {
-                            fadeFar = CompanionConfig.SPEECH_BUBBLE_FADE_FAR.get();
-                        } catch (final Exception ignored) {
-                            // Config not loaded — use default.
-                        }
-                        final int sendRange = Math.max(bubbleRange, fadeFar);
-                        for (final net.minecraft.server.level.ServerPlayer player : srv.getPlayerList().getPlayers()) {
-                            final double distSq = player.position().distanceToSqr(companionPos);
-                            if (distSq <= (double) sendRange * sendRange) {
-                                CompanionSpeechPacket.sendToPlayer(companion, player, finalMessage);
-                            } else {
-                                player.sendSystemMessage(
-                                    net.minecraft.network.chat.Component.literal("[" + speakerName + "] " + finalMessage));
-                            }
-                        }
-                    } else {
-                        // Bubbles off: broadcast the message to chat (prefixed with the name).
-                        srv.getPlayerList().broadcastSystemMessage(
-                            net.minecraft.network.chat.Component.literal("[" + speakerName + "] " + finalMessage),
-                            false);
-                    }
-                });
+                sayCalledThisTurn = true;
+                deliverMessage(message);
                 yield "Said: " + message;
             }
             case "set_job" -> {
