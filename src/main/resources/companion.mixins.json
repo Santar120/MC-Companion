@@ -2,8 +2,8 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.example.companion.mixin",
-  "mixins": [
-    "SkinDomainMixin"
+  "client": [
+    "PlayerSkinRenderCacheMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -492,7 +492,6 @@ public final class CompanionManager {
      */
     /** Stops the local skin server when the server shuts down (so it doesn't linger). */
     private static void onServerStopping(final ServerStoppingEvent event) {
-        LocalSkinServer.stop();
         // Clear per-world state so a new world starts fresh (otherwise the old companion's state
         // lingers in STATES and blocks auto-spawn in the new world).
         STATES.clear();
@@ -679,6 +678,12 @@ public final class CompanionManager {
 
         LOGGER.info("Spawned companion '{}' (brain {} at {}, face {})",
             name, brain.getUUID(), position, mannequin.getUUID());
+
+        // Tell the client(s) to load the local custom skin for this companion (offline skin mode).
+        // The client loads skin.png as a GPU texture and the PlayerSkinRenderCacheMixin swaps the
+        // companion's skin to it.
+        com.example.companion.network.CompanionSpeechPacket.sendLoadSkin(mannequin);
+
         return mannequin;
     }
 

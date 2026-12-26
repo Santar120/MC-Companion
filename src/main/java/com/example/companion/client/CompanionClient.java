@@ -27,6 +27,29 @@ public final class CompanionClient {
         CompanionSpeechBubbles.onSpeech(entityId, message);
     }
 
+    /**
+     * Called on the client main thread when the server tells us a companion spawned: load the local
+     * custom skin (config/companion/skin.png) as a GPU texture and mark this companion's UUID so the
+     * {@code PlayerSkinRenderCacheMixin} swaps its skin to the local texture.
+     */
+    public static void onLoadSkin(final UUID companionId) {
+        // Only load in offline skin mode (online mode uses the username skin from Mojang).
+        if (Boolean.FALSE.equals(com.example.companion.CompanionConfig.SKIN_ONLINE.get())) {
+            final java.nio.file.Path skinPath = com.example.companion.SkinLoader.getSkinPath();
+            if (skinPath != null && java.nio.file.Files.exists(skinPath)) {
+                // Detect Steve/Alex from the skin (or use the config override).
+                final String model = com.example.companion.SkinLoader.effectiveModel();
+                final boolean slim = "alex".equalsIgnoreCase(model);
+                final net.minecraft.world.entity.player.PlayerSkin skin =
+                    LocalSkinTexture.load(skinPath, slim);
+                if (skin != null) {
+                    LocalSkinTexture.setCompanionUuid(companionId);
+                    LOGGER.info("Loaded local custom skin for companion {}", companionId);
+                }
+            }
+        }
+    }
+
     /** How long (ms) to wait after switching the camera so the renderer produces a POV frame. */
     private static final long POV_SETTLE_MS = 120;
 

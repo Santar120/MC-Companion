@@ -29,6 +29,9 @@ public final class CompanionSpeechPacket {
     /** Client -> server: the captured screenshot as a base64 PNG. */
     public record SightResponse(UUID requestId, String base64Png) {}
 
+    /** Server -> client: load the local custom skin for this companion (client-side texture load). */
+    public record LoadSkin(UUID companionId) {}
+
     private static SimpleChannel channel;
 
     private CompanionSpeechPacket() {}
@@ -80,7 +83,29 @@ public final class CompanionSpeechPacket {
             .consumerMainThread((resp, context) -> SightManager.complete(resp.requestId(), resp.base64Png()))
             .add();
 
+        // Server -> client: load the local custom skin for this companion (client-side texture load).
+        channel.messageBuilder(LoadSkin.class, 3)
+            .direction(PacketFlow.CLIENTBOUND)
+            .encoder((req, buf) -> buf.writeUUID(req.companionId()))
+            .decoder(buf -> new LoadSkin(buf.readUUID()))
+            .consumerMainThread((req, context) ->
+                com.example.companion.client.CompanionClient.onLoadSkin(req.companionId()))
+            .add();
+
         LOGGER.info("Companion network channel registered");
+    }
+
+    /** Tells the client(s) tracking the companion to load the local custom skin for it. */
+    public static void sendLoadSkin(final net.minecraft.world.entity.Entity companion) {
+        if (channel == null) {
+            return;
+        }
+        try {
+            channel.send(new LoadSkin(companion.getUUID()),
+                PacketDistributor.TRACKING_ENTITY_AND_SELF.with(companion));
+        } catch (final RuntimeException e) {
+            LOGGER.warn("Failed to send load-skin packet: {}", e.getMessage());
+        }
     }
 
     /** Sends a speech packet to all players tracking the given entity. */
