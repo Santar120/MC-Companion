@@ -26,6 +26,7 @@ public final class CompanionConfig {
     public static final ForgeConfigSpec.ConfigValue<Integer> CONTEXT_WINDOW;
     public static final ForgeConfigSpec.ConfigValue<Boolean> SPEECH_BUBBLES;
     public static final ForgeConfigSpec.ConfigValue<Integer> SPEECH_BUBBLE_RANGE;
+    public static final ForgeConfigSpec.ConfigValue<Boolean> TTS_ENABLED;
     public static final ForgeConfigSpec.ConfigValue<Boolean> DEBUG_TICKS;
     public static final ForgeConfigSpec.ConfigValue<Integer> TURN_PACING_TICKS;
 
@@ -82,6 +83,9 @@ public final class CompanionConfig {
         SPEECH_BUBBLE_RANGE = builder
             .comment("How close (in blocks) a player must be to see the companion's speech bubbles. Players farther away get the message in chat instead. Default 16.")
             .defineInRange("speechBubbleRange", 16, 1, 256);
+        TTS_ENABLED = builder
+            .comment("When true, the companion's speech is also spoken aloud using your operating system's text-to-speech voice (no download needed). Default false.")
+            .define("ttsEnabled", false);
         DEBUG_TICKS = builder
             .comment("When true, each autonomous companion tick is announced in chat (debug aid). Default false.")
             .define("debugTicks", false);

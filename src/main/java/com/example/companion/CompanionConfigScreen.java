@@ -42,6 +42,7 @@ public final class CompanionConfigScreen extends Screen {
     private EditBox contextWindowBox;
     private Checkbox speechBubblesBox;
     private EditBox bubbleRangeBox;
+    private Checkbox ttsBox;
     private Checkbox debugTicksBox;
     private EditBox turnPacingBox;
 
@@ -116,6 +117,13 @@ public final class CompanionConfigScreen extends Screen {
 
         y = this.row("Bubble range (blocks)", labelX, y,
             String.valueOf(CompanionConfig.SPEECH_BUBBLE_RANGE.get()), box -> this.bubbleRangeBox = box, fieldX);
+
+        this.ttsBox = Checkbox.builder(Component.literal("Speak aloud (OS text-to-speech)"), this.font)
+            .pos(labelX, y)
+            .selected(Boolean.TRUE.equals(CompanionConfig.TTS_ENABLED.get()))
+            .build();
+        this.addRenderableWidget(this.ttsBox);
+        y += ROW_HEIGHT;
 
         this.debugTicksBox = Checkbox.builder(Component.literal("Debug ticks in chat"), this.font)
             .pos(labelX, y)
@@ -342,6 +350,9 @@ public final class CompanionConfigScreen extends Screen {
                 CompanionConfig.SPEECH_BUBBLES.set(this.speechBubblesBox.selected());
             }
             setInt(CompanionConfig.SPEECH_BUBBLE_RANGE, this.bubbleRangeBox, 1, 256);
+            if (this.ttsBox != null) {
+                CompanionConfig.TTS_ENABLED.set(this.ttsBox.selected());
+            }
             if (this.debugTicksBox != null) {
                 CompanionConfig.DEBUG_TICKS.set(this.debugTicksBox.selected());
             }
