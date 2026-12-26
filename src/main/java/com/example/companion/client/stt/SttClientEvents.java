@@ -2,6 +2,7 @@ package com.example.companion.client.stt;
 
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.TickEvent;
 
 /**
@@ -26,5 +27,9 @@ public final class SttClientEvents {
             // Keep any positional TTS source tracking the companion + listener each tick.
             com.example.companion.client.tts.OsTts.tickPositional();
         });
+        // Stop any playing TTS when the player leaves a world / the client shuts down, so the voice
+        // doesn't keep playing after quitting.
+        ClientPlayerNetworkEvent.LoggingOut.BUS.addListener(event ->
+            com.example.companion.client.tts.OsTts.stopAll());
     }
 }

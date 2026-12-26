@@ -115,9 +115,11 @@ final class MacTtsFile {
                 | ((wav[i + 6] & 0xFF) << 16) | ((wav[i + 7] & 0xFF) << 24);
             final int dataStart = i + 8;
             if ("fmt ".equals(chunkId) && chunkSize >= 16) {
-                // Sample rate is at offset 8 within the fmt chunk (4 bytes, little-endian) for PCM.
-                sampleRate = (wav[dataStart + 8] & 0xFF) | ((wav[dataStart + 9] & 0xFF) << 8)
-                    | ((wav[dataStart + 10] & 0xFF) << 16) | ((wav[dataStart + 11] & 0xFF) << 24);
+                // WAV fmt chunk layout: [0-1]audioFormat [2-3]channels [4-7]sampleRate [8-11]byteRate.
+                // The SAMPLE RATE is at offset 4 (NOT 8 — offset 8 is the byte rate, which is 2x the
+                // sample rate for 16-bit mono; reading it made the voice play 2x fast/squeaky).
+                sampleRate = (wav[dataStart + 4] & 0xFF) | ((wav[dataStart + 5] & 0xFF) << 8)
+                    | ((wav[dataStart + 6] & 0xFF) << 16) | ((wav[dataStart + 7] & 0xFF) << 24);
             } else if ("data".equals(chunkId)) {
                 final int len = Math.min(chunkSize, wav.length - dataStart);
                 pcmData = new byte[len];

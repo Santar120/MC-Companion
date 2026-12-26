@@ -242,6 +242,22 @@ public final class OsTts {
     }
 
     /**
+     * Stops any in-progress positional TTS playback and clears the tracking state. Called when the
+     * player leaves a world / the client shuts down, so the voice doesn't keep playing after quitting.
+     */
+    public static void stopAll() {
+        try {
+            OpenAlPositionalPlayer.stop();
+        } catch (final Throwable ignored) {
+        }
+        activeCompanionId = null;
+        pendingPcm = null;
+        pendingCompanionId = null;
+        pendingOnPlaybackStart = null;
+        speaking = false;
+    }
+
+    /**
      * Speaks the text using the OS command-line TTS tool. This is a blocking call (waits for the
      * speech to finish). Runs on a background thread.
      */
