@@ -78,6 +78,11 @@ All notable changes to this project will be documented in this file.
 - **Push-to-talk no longer triggers while typing** — the mic/indicator no longer lights up when you
   have a screen open (chat, inventory, pause menu), so typing a letter that happens to be your
   push-to-talk key won't accidentally start a recording.
+- **Proximity chat (NPC-style)** — public chat is now **open to everyone**: the companion hears your
+  chat from anywhere (no 32-block cutoff) and replies based on proximity — nearby players get the
+  overhead speech bubble + 3D voice, farther players get the reply in chat. The companion's **voice
+  and speech bubble now fade smoothly with distance** (NPC-style "gradually quieter as you walk
+  away"): the voice attenuates and is gone by ~32 blocks, and the bubble fades out by ~24.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and
   works (faster when sprinting or working a job). It eats food from its inventory automatically when
   hungry. It will **never starve to death** — at 0 hunger it just moves slower (slowness effect) and

@@ -36,8 +36,14 @@ public final class CompanionManager {
     /** Per-companion runtime state, keyed by the companion (Mannequin "face") UUID. */
     private static final Map<UUID, CompanionState> STATES = new ConcurrentHashMap<>();
 
-    /** Hearing range (blocks): a player must be this close for their chat to reach the companion. */
-    private static final double HEARING_RANGE = 32.0;
+    /**
+     * Hearing range (blocks): how close a player must be for their public chat to reach the
+     * companion. Set to effectively unlimited — the companion hears public chat from anywhere and
+     * "open to everyone." The REPLY still respects proximity: nearby players get the overhead speech
+     * bubble + 3D voice, while farther players get the reply in chat (so it's never lost). Set a
+     * finite value here to re-limit hearing to a radius.
+     */
+    private static final double HEARING_RANGE = Double.MAX_VALUE;
 
     /** The designated areas for the current world (home, farm, furnace, villager, fishing). */
     private static com.example.companion.job.DesignatedArea designatedAreas;

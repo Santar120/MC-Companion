@@ -27,8 +27,14 @@ import org.slf4j.LoggerFactory;
 final class MinecraftAudioPlayer {
     private static final Logger LOGGER = LoggerFactory.getLogger(MinecraftAudioPlayer.class);
 
-    /** Max distance (blocks) at which the sound is inaudible. */
-    private static final float MAX_DISTANCE = 48.0f;
+    /**
+     * Max distance (blocks) at which the companion's voice is inaudible. The volume falls off
+     * linearly from full (up close) to silent at this distance, giving an NPC-style "gradually
+     * quieter as you walk away" feel. 32 blocks = clearly audible up close, fades as you move off,
+     * gone by ~32 (consistent with the speech-bubble fade). Raise for a longer carry, lower for a
+     * tighter proximity feel.
+     */
+    private static final float MAX_DISTANCE = 32.0f;
 
     /** The current channel handle (so we can stop/track it). Null if nothing is playing. */
     private static volatile net.minecraft.client.sounds.ChannelAccess.ChannelHandle currentHandle;
