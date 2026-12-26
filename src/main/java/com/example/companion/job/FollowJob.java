@@ -29,6 +29,16 @@ public final class FollowJob {
     /** The player UUID to follow, or null to follow the nearest player. */
     private java.util.UUID followTarget;
 
+    // ---- Stuck detection (so the companion doesn't get stuck in a corner, e.g. on water) ----
+    /** The brain's position at the last tick (for stuck detection). */
+    private Vec3 lastPos = null;
+    /** How many consecutive ticks the brain has been (nearly) stationary while it should be moving. */
+    private int stuckTicks = 0;
+    /** Ticks of being stationary before we consider it "stuck" and apply a fallback nudge. */
+    private static final int STUCK_THRESHOLD_TICKS = 20;
+    /** Horizontal movement (blocks) below which we count as "not moving" for stuck detection. */
+    private static final double STUCK_MOVE_EPSILON = 0.05;
+
     /** Sets the specific player to follow (null = nearest player). */
     public void setFollowTarget(final java.util.UUID uuid) {
         this.followTarget = uuid;
@@ -65,11 +75,63 @@ public final class FollowJob {
             final Vec3 targetPos = target.position();
             brain.getNavigation().moveTo(targetPos.x, targetPos.y, targetPos.z, 1.0);
         }
+
+        // Stuck detection: if the companion should be moving (it's far from the player) but hasn't
+        // actually moved for a while, it's stuck (e.g. wedged in a water corner where the pathfinder
+        // can't find a way out). Apply a direct nudge toward the player to break free.
+        final boolean stuck = updateStuckDetection(brain, distance);
+        if (stuck) {
+            nudgeToward(brain, target.position());
+        }
+
         // Face the player while moving.
         face.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,
             target.getEyePosition());
         return "following " + target.getGameProfile().name() + " (" + String.format("%.0f", distance)
-            + " blocks away" + (shouldSprint ? ", sprinting" : "") + ")";
+            + " blocks away" + (shouldSprint ? ", sprinting" : "") + (stuck ? ", unsticking" : "") + ")";
+    }
+
+    /**
+     * Updates the stuck detector. Returns true if the companion is stuck (it should be moving because
+     * it's far from the player, but it hasn't moved for {@link #STUCK_THRESHOLD_TICKS} ticks). Resets
+     * the detector when it's moving or close to the player.
+     */
+    private boolean updateStuckDetection(final net.minecraft.world.entity.Mob brain, final double distance) {
+        final Vec3 now = brain.position();
+        if (lastPos != null
+            && now.subtract(lastPos).horizontalDistanceSqr() < STUCK_MOVE_EPSILON * STUCK_MOVE_EPSILON) {
+            stuckTicks++;
+        } else {
+            stuckTicks = 0;
+        }
+        lastPos = now;
+        // Only consider it stuck when it's far enough that it SHOULD be moving.
+        return distance > START_FOLLOW_DISTANCE && stuckTicks >= STUCK_THRESHOLD_TICKS;
+    }
+
+    /**
+     * Applies a direct movement nudge toward the target, bypassing the (stuck) pathfinder. This is the
+     * fallback that gets the companion out of tight spots like water corners, where A* pathfinding
+     * can't find a route. It moves the brain directly toward the player each tick while stuck.
+     */
+    private void nudgeToward(final net.minecraft.world.entity.Mob brain, final Vec3 targetPos) {
+        final Vec3 to = targetPos.subtract(brain.position());
+        final double horizontal = Math.sqrt(to.x * to.x + to.z * to.z);
+        if (horizontal < 0.01) {
+            return; // Already on top of the target.
+        }
+        // Move directly toward the player at a modest speed. In water this swims; on land it walks.
+        final double speed = 0.25;
+        final double nx = to.x / horizontal * speed;
+        final double nz = to.z / horizontal * speed;
+        // Keep it from sinking/falling: if in water, hold roughly level; otherwise let gravity act.
+        double ny = brain.getDeltaMovement().y;
+        if (brain.isInWater() && ny < 0.0) {
+            ny = 0.02; // gentle upward nudge so it doesn't sink while unsticking
+        }
+        brain.setDeltaMovement(nx, ny, nz);
+        // Also clear any stuck path so the pathfinder retries fresh next time.
+        brain.getNavigation().stop();
     }
 
     /** A short status for {@code view_job} (the live detail comes from ticking). */

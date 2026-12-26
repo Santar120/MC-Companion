@@ -20,6 +20,10 @@ All notable changes to this project will be documented in this file.
   player: the block shows cracking stages over time (instead of instantly vanishing), and bare hands
   are genuinely slow (~3s per log) while good tools are fast. It swings its arm while mining and plays
   the break effects when the log finally gives way.
+- **Follow no longer gets stuck in water corners** — added stuck detection to the follow job: if the
+  companion is far from you but hasn't moved for ~1 second (e.g. wedged in a water corner where the
+  pathfinder can't find a route), it applies a direct nudge toward you to break free, then resumes
+  pathfinding.
 - **General item pickup** — the companion picks up dropped items near it (tools, wood, mob drops,
   food) into its inventory, like a player. This is how you give it items: just drop them at its feet
   (e.g. throw it an axe and it'll grab it).
