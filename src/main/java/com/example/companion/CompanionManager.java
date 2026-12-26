@@ -332,6 +332,24 @@ public final class CompanionManager {
                 if (personality != null) {
                     state.setPersonality(personality);
                 }
+                // Restore the current job (so it survives rejoin, e.g. keeps following).
+                final String savedJob = CompanionMemory.loadJob(server, uuid);
+                if (savedJob != null && !savedJob.isEmpty()) {
+                    final com.example.companion.job.Job job =
+                        com.example.companion.job.Job.fromId(savedJob);
+                    if (job != null) {
+                        state.setCurrentJob(job);
+                        // Create the job instance so it actually runs. Simple jobs (follow/guard)
+                        // are created directly; area jobs (farm/fish/etc.) need their designated
+                        // area, which the orchestrator/coordinator sets up when the job runs.
+                        switch (job) {
+                            case FOLLOW -> state.setFollowJob(new com.example.companion.job.FollowJob());
+                            case GUARD -> state.setGuardJob(new com.example.companion.job.GuardJob());
+                            default -> { /* area jobs set up their instance via the orchestrator */ }
+                        }
+                        LOGGER.info("Restored companion {} job: {}", uuid, job.id());
+                    }
+                }
                 // Load the conversation history into the state.
                 for (final CompanionMemory.Entry entry : CompanionMemory.loadSession(server, uuid)) {
                     final CompanionState.Message msg = new CompanionState.Message(entry.role, entry.content);

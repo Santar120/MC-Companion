@@ -34,6 +34,12 @@ public final class JobOrchestrator {
         final Job previous = state.getCurrentJob();
         state.setCurrentJob(job);
 
+        // Persist the current job so it survives rejoin (saved to the companion's memory.json).
+        if (companion.level().getServer() != null) {
+            com.example.companion.CompanionMemory.saveJob(companion.level().getServer(),
+                companion.getUUID(), job.id());
+        }
+
         // Chunk loader: force-load chunks around the companion when it has a working job (so it can
         // keep working while the player is away); release them for idle/guard/follow.
         updateChunkLoading(state, companion, job);

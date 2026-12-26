@@ -146,6 +146,23 @@ public final class CompanionMemory {
         writeMemoryRoot(server, uuid, root);
     }
 
+    /** Loads the companion's current job id (or null if none saved). */
+    public static String loadJob(final MinecraftServer server, final UUID uuid) {
+        final JsonObject root = loadMemoryRoot(server, uuid);
+        return root != null && root.has("job") && !root.get("job").isJsonNull()
+            ? root.get("job").getAsString() : null;
+    }
+
+    /** Saves the companion's current job id (so it survives rejoin). */
+    public static void saveJob(final MinecraftServer server, final UUID uuid, final String jobId) {
+        final JsonObject root = loadMemoryRoot(server, uuid);
+        if (root == null) {
+            return;
+        }
+        root.addProperty("job", jobId == null ? "" : jobId);
+        writeMemoryRoot(server, uuid, root);
+    }
+
     /** Loads the companion's respawn/spawn point (bed), or null if none set. */
     public static int[] loadSpawnPoint(final MinecraftServer server, final UUID uuid) {
         final JsonObject root = loadMemoryRoot(server, uuid);
