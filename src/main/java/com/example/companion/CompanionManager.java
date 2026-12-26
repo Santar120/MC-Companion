@@ -19,7 +19,6 @@ import net.minecraftforge.event.ServerChatEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
@@ -92,8 +91,10 @@ public final class CompanionManager {
         // Chat wiring: nearby player chat reaches the companion and triggers a reply.
         ServerChatEvent.BUS.addListener(CompanionManager::onServerChat);
 
-        // Auto-spawn: when enabled in the config, spawn the companion when a world loads.
-        ServerStartedEvent.BUS.addListener(CompanionManager::onServerStarted);
+        // Auto-spawn: when enabled in the config, spawn the companion near the player when they log
+        // in (so it spawns right next to them, not at the world spawn which can be far away).
+        net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent.BUS.addListener(
+            CompanionManager::onPlayerLoggedIn);
 
         // Stop the local skin server on shutdown (so it doesn't linger).
         ServerStoppingEvent.BUS.addListener(CompanionManager::onServerStopping);
@@ -494,7 +495,12 @@ public final class CompanionManager {
         LocalSkinServer.stop();
     }
 
-    private static void onServerStarted(final ServerStartedEvent event) {
+    /**
+     * Auto-spawn: when the player logs in and auto-spawn is enabled, spawn the companion right
+     * next to them. Triggering on player login (not server start) guarantees the companion spawns
+     * near the player, not at the world spawn (which can be far away).
+     */
+    private static void onPlayerLoggedIn(final net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
         final Boolean autoSpawn = CompanionConfig.AUTO_SPAWN.get();
         if (autoSpawn == null || !autoSpawn) {
             return;
@@ -503,28 +509,23 @@ public final class CompanionManager {
         if (!STATES.isEmpty()) {
             return;
         }
-
-        final MinecraftServer server = event.getServer();
-        // Spawn near the first online player (or the world spawn if no players are online yet).
-        final ServerPlayer player = server.getPlayerList().getPlayers().stream().findFirst().orElse(null);
-        final Vec3 position;
-        final float yaw;
-        if (player != null) {
-            position = player.position();
-            yaw = player.getYRot();
-        } else {
-            final ServerLevel overworld = server.overworld();
-            position = Vec3.atCenterOf(overworld.getRespawnData().globalPos().pos());
-            yaw = 0.0F;
+        if (!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)) {
+            return;
+        }
+        final MinecraftServer server = player.level().getServer();
+        if (server == null) {
+            return;
         }
 
+        final Vec3 position = player.position();
+        final float yaw = player.getYRot();
         final String name = CompanionConfig.SPAWN_NAME.get();
         final String personality = CompanionConfig.SPAWN_PERSONALITY.get();
         final Mannequin companion = spawnCompanion(server.overworld(),
             name != null && !name.isBlank() ? name : "Companion", position, yaw,
             personality != null ? personality : "");
         if (companion != null) {
-            LOGGER.info("Auto-spawned companion '{}' on world load", name);
+            LOGGER.info("Auto-spawned companion '{}' next to the player on login", name);
         }
     }
 
