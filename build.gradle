@@ -43,6 +43,9 @@ repositories {
 dependencies {
     implementation minecraft.dependency('net.minecraftforge:forge:26.4-67.0.4')
     annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.6'
+    // Note: the Vosk speech-to-text integration (push-to-talk voice input) is NOT a compile
+    // dependency. Vosk + JNA jars and the speech model are auto-downloaded into
+    // config/companion/stt/ on first enable and loaded at runtime via a URLClassLoader.
 }
 
 tasks.withType(JavaCompile).configureEach {

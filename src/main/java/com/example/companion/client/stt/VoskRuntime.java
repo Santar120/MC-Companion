@@ -1,0 +1,156 @@
+package com.example.companion.client.stt;
+
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Path;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Loads Vosk at runtime from the auto-downloaded jar (via a custom classloader) and provides
+ * speech-to-text transcription. Vosk is NOT a compile dependency — it is downloaded into
+ * {@code config/companion/stt/} on first enable and loaded reflectively here.
+ *
+ * <p>The flow: load the Vosk + JNA jars into a URLClassLoader, load the platform native lib, then
+ * use Vosk's {@code Model} + {@code Recognizer} (via reflection, since they are not on the compile
+ * classpath) to transcribe captured audio.</p>
+ */
+public final class VoskRuntime {
+    private static final Logger LOGGER = LoggerFactory.getLogger(VoskRuntime.class);
+
+    private static URLClassLoader classLoader;
+    private static Object model; // org.vosk.Model
+    private static String loadedLanguage;
+    private static boolean failed = false;
+
+    private VoskRuntime() {}
+
+    /**
+     * Ensures Vosk is loaded (jars + native lib) and the model for the language is ready. Call from
+     * a background thread. Returns true when ready to transcribe.
+     */
+    public static synchronized boolean ensureReady(final String language) {
+        if (failed) {
+            return false;
+        }
+        try {
+            // 1. Download the jars + native lib (cached).
+            if (!SttDownloader.downloadLibs()) {
+                return false;
+            }
+            if (!SttDownloader.extractNativeLib()) {
+                return false;
+            }
+            // 2. Download the model (cached).
+            if (!SttDownloader.downloadModel(language)) {
+                return false;
+            }
+            // 3. Load the Vosk + JNA jars into a classloader (once).
+            if (classLoader == null) {
+                loadClassloader();
+            }
+            // 4. Load the native lib + the model for the language (once per language).
+            if (model == null || !language.equals(loadedLanguage)) {
+                loadNativeAndModel(language);
+            }
+            return model != null;
+        } catch (final Exception e) {
+            LOGGER.error("STT: failed to initialize Vosk", e);
+            failed = true;
+            return false;
+        }
+    }
+
+    /** Loads the Vosk + JNA jars into a URLClassLoader. */
+    private static void loadClassloader() throws Exception {
+        final Path voskJar = SttDownloader.voskJar();
+        final Path jnaJar = SttDownloader.jnaJar();
+        final URL[] urls = new URL[]{
+            voskJar.toUri().toURL(),
+            jnaJar.toUri().toURL()
+        };
+        // Use the system classloader's parent so JNA/Minecraft classes are visible.
+        classLoader = new URLClassLoader(urls, VoskRuntime.class.getClassLoader());
+        LOGGER.info("STT: loaded Vosk + JNA jars into a runtime classloader");
+    }
+
+    /** Loads the native lib and the Vosk model for the language (reflectively). */
+    private static void loadNativeAndModel(final String language) throws Exception {
+        // Load the native lib via JNA (LibVosk.loadLibrary or set the library path).
+        // Vosk's LibVosk class loads the native lib; we point it at our natives folder.
+        final Path nativesDir = SttDownloader.nativesDir();
+        System.setProperty("jna.library.path", nativesDir.toString());
+        // Also try loading the native lib directly.
+        loadNativeLib(nativesDir);
+
+        // Reflectively create org.vosk.Model(modelPath).
+        final Class<?> modelClass = classLoader.loadClass("org.vosk.Model");
+        final Path modelPath = SttDownloader.modelDir(language);
+        model = modelClass.getConstructor(String.class).newInstance(modelPath.toString());
+        loadedLanguage = language;
+        LOGGER.info("STT: Vosk model loaded for language '{}'", language);
+    }
+
+    /** Loads the platform native lib directly (best-effort; JNA may also handle it). */
+    private static void loadNativeLib(final Path nativesDir) {
+        try {
+            final String os = System.getProperty("os.name").toLowerCase();
+            final String libName;
+            if (os.contains("mac") || os.contains("darwin")) {
+                libName = "libvosk.dylib";
+            } else if (os.contains("win")) {
+                libName = "libvosk.dll";
+            } else {
+                libName = "libvosk.so";
+            }
+            final Path lib = nativesDir.resolve(libName);
+            if (java.nio.file.Files.exists(lib)) {
+                System.load(lib.toAbsolutePath().toString());
+                LOGGER.info("STT: loaded native lib {}", lib);
+            }
+        } catch (final UnsatisfiedLinkError e) {
+            LOGGER.warn("STT: direct native lib load failed (JNA may still load it): {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Transcribes a chunk of 16kHz mono PCM audio. Returns the recognized text (may be empty if
+     * nothing was recognized yet). Call from any thread (Vosk is thread-safe per recognizer, but we
+     * use a single recognizer here).
+     *
+     * @param pcmAudio 16kHz mono 16-bit little-endian PCM samples
+     * @return the recognized text so far ("" if nothing yet)
+     */
+    public static String transcribe(final byte[] pcmAudio) {
+        if (model == null) {
+            return "";
+        }
+        try {
+            // Use a Recognizer instance. For simplicity, create one per call (Vosk recognizers are
+            // stateful; for continuous capture we'd keep one alive). This is a simple approach.
+            final Class<?> recognizerClass = classLoader.loadClass("org.vosk.Recognizer");
+            final Object recognizer = recognizerClass
+                .getConstructor(model.getClass(), float.class)
+                .newInstance(model, 16000f);
+            final Method acceptWaveForm = recognizerClass.getMethod("acceptWaveForm", byte[].class, int.class);
+            final Method getResult = recognizerClass.getMethod("getResult");
+            final Method getFinalResult = recognizerClass.getMethod("getFinalResult");
+
+            // Feed the audio; if a complete result is ready, return it.
+            if ((Boolean) acceptWaveForm.invoke(recognizer, pcmAudio, pcmAudio.length)) {
+                return (String) getResult.invoke(recognizer);
+            }
+            // No complete result yet; return the final result (may be empty).
+            return (String) getFinalResult.invoke(recognizer);
+        } catch (final Exception e) {
+            LOGGER.error("STT: transcription failed", e);
+            return "";
+        }
+    }
+
+    /** Whether Vosk is ready to transcribe. */
+    public static boolean isReady() {
+        return model != null;
+    }
+}

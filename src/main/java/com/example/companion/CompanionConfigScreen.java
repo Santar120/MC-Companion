@@ -54,7 +54,11 @@ public final class CompanionConfigScreen extends Screen {
     private EditBox skinUsernameBox;
     private EditBox skinModelBox;
 
-    /** Which page is currently shown: 0 = Settings, 1 = Spawn, 2 = Skin. */
+    private Checkbox sttEnabledBox;
+    private EditBox sttLanguageBox;
+    private EditBox sttKeyBox;
+
+    /** Which page is currently shown: 0 = Settings, 1 = Spawn, 2 = Skin, 3 = Voice. */
     private int page = 0;
 
     public CompanionConfigScreen(final Screen parent) {
@@ -74,8 +78,10 @@ public final class CompanionConfigScreen extends Screen {
             buildSettingsPage(tableX, labelX, fieldX);
         } else if (page == 1) {
             buildSpawnPage(tableX, labelX, fieldX);
-        } else {
+        } else if (page == 2) {
             buildSkinPage(tableX, labelX, fieldX);
+        } else {
+            buildVoicePage(tableX, labelX, fieldX);
         }
     }
 
@@ -160,6 +166,33 @@ public final class CompanionConfigScreen extends Screen {
         this.addFooterButtons(this.height - 24);
     }
 
+    /** Page 4: voice input (push-to-talk speech-to-text). */
+    private void buildVoicePage(final int tableX, final int labelX, final int fieldX) {
+        int y = 24;
+
+        y = this.section("Voice input (push-to-talk)", tableX, y);
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("Hold the key to speak; your voice is transcribed offline (Vosk)")
+                .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
+        y += 14;
+        this.addRenderableWidget(new StringWidget(tableX, y, LABEL_WIDTH + FIELD_WIDTH, 9,
+            Component.literal("and sent to the companion. Enabling auto-downloads the speech files")
+                .withStyle(Style.EMPTY.withColor(LABEL_COLOR)), this.font));
+        y += 14;
+
+        this.sttEnabledBox = Checkbox.builder(Component.literal("Enable voice input? (requires auto-downloading)"), this.font)
+            .pos(labelX, y)
+            .selected(Boolean.TRUE.equals(CompanionConfig.STT_ENABLED.get()))
+            .build();
+        this.addRenderableWidget(this.sttEnabledBox);
+        y += ROW_HEIGHT;
+
+        y = this.row("Language (model)", labelX, y, CompanionConfig.STT_LANGUAGE.get(), box -> this.sttLanguageBox = box, fieldX);
+        y = this.row("Push-to-talk key", labelX, y, CompanionConfig.STT_KEY.get(), box -> this.sttKeyBox = box, fieldX);
+
+        this.addFooterButtons(this.height - 24);
+    }
+
     /**
      * Adds the footer buttons (a page-switch button on the left, Done on the right), centered at the
      * bottom. The left button advances to the next page, or goes back when on the last page.
@@ -170,7 +203,7 @@ public final class CompanionConfigScreen extends Screen {
         final int gap = 8;
         final int totalWidth = buttonWidth * 2 + gap;
         final int startX = this.width / 2 - totalWidth / 2;
-        final int lastPage = 2; // 0=Settings, 1=Spawn, 2=Skin
+        final int lastPage = 3; // 0=Settings, 1=Spawn, 2=Skin, 3=Voice
 
         if (this.page < lastPage) {
             // Advance to the next page.
@@ -278,7 +311,7 @@ public final class CompanionConfigScreen extends Screen {
             if (this.spawnPersonalityBox != null) {
                 CompanionConfig.SPAWN_PERSONALITY.set(this.spawnPersonalityBox.getValue());
             }
-        } else {
+        } else if (page == 2) {
             if (this.skinOnlineBox != null) {
                 CompanionConfig.SKIN_ONLINE.set(this.skinOnlineBox.selected());
             }
@@ -288,6 +321,16 @@ public final class CompanionConfigScreen extends Screen {
             if (this.skinModelBox != null) {
                 CompanionConfig.SKIN_MODEL.set(this.skinModelBox.getValue());
             }
+        } else {
+            if (this.sttEnabledBox != null) {
+                CompanionConfig.STT_ENABLED.set(this.sttEnabledBox.selected());
+            }
+            if (this.sttLanguageBox != null) {
+                CompanionConfig.STT_LANGUAGE.set(this.sttLanguageBox.getValue());
+            }
+            if (this.sttKeyBox != null) {
+                CompanionConfig.STT_KEY.set(this.sttKeyBox.getValue());
+            }
         }
     }
 
@@ -295,6 +338,9 @@ public final class CompanionConfigScreen extends Screen {
     private void saveAndClose() {
         this.saveCurrentPageValues();
         CompanionConfig.SPEC.save();
+        // If voice input just got enabled, kick off the one-time speech-file download right away
+        // (no reboot needed). No-op when it's disabled or already prepared.
+        com.example.companion.client.stt.SttController.prefetchIfEnabled();
         this.minecraft.gui.setScreen(this.parent);
     }
 

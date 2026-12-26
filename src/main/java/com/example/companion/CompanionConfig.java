@@ -40,6 +40,12 @@ public final class CompanionConfig {
     public static final ForgeConfigSpec.ConfigValue<String> SKIN_USERNAME;
     public static final ForgeConfigSpec.ConfigValue<String> SKIN_MODEL;
 
+    // ---- Speech-to-text (push-to-talk voice) ----
+
+    public static final ForgeConfigSpec.ConfigValue<Boolean> STT_ENABLED;
+    public static final ForgeConfigSpec.ConfigValue<String> STT_LANGUAGE;
+    public static final ForgeConfigSpec.ConfigValue<String> STT_KEY;
+
     static {
         final ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         builder.comment("Companion LLM configuration").push("llm");
@@ -101,6 +107,20 @@ public final class CompanionConfig {
         SKIN_MODEL = builder
             .comment("The skin model: 'auto' (detect from the skin), 'steve' (classic 4px arms), or 'alex' (slim 3px arms). Default 'auto'.")
             .define("model", "auto");
+
+        builder.pop();
+        builder.comment("Speech-to-text (push-to-talk voice). Hold the key to speak to the companion; it transcribes your voice offline (Vosk) and sends it as a message.")
+            .push("stt");
+
+        STT_ENABLED = builder
+            .comment("When true, push-to-talk voice input is enabled (hold the key to speak). Default false.")
+            .define("enabled", false);
+        STT_LANGUAGE = builder
+            .comment("The speech-recognition language/model (Vosk model id). Default 'en-us' (English). Examples: 'en-us', 'en-gb', 'fr', 'de', 'es', 'it', 'ru', 'zh-cn'. The model is auto-downloaded on first use.")
+            .define("language", "en-us");
+        STT_KEY = builder
+            .comment("The push-to-talk key (a GLFW key name, e.g. 'o', 'v', 'b', or a mouse button like 'mouse_left'). Default 'o'. Also configurable in the vanilla Controls menu.")
+            .define("key", "o");
 
         builder.pop();
         SPEC = builder.build();

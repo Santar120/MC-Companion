@@ -1,0 +1,234 @@
+package com.example.companion.client.stt;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import net.minecraft.client.Minecraft;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Auto-downloads the Vosk speech-to-text components into {@code config/companion/stt/} on first
+ * enable: the Vosk jar (Java bindings + all-platform native libs), the JNA jar, and the speech
+ * model for the configured language. Everything is cached; subsequent uses reuse the files.
+ */
+public final class SttDownloader {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SttDownloader.class);
+
+    private static final String VOSK_VERSION = "0.3.45";
+    private static final String JNA_VERSION = "5.14.0";
+    private static final String MAVEN_CENTRAL = "https://repo1.maven.org/maven2";
+    private static final String VOSK_MODELS_BASE = "https://alphacephei.com/vosk/models";
+    private static final String STT_DIR = "stt";
+
+    private SttDownloader() {}
+
+    public static Path sttDir() {
+        return Minecraft.getInstance().gameDirectory.toPath()
+            .resolve("config").resolve("companion").resolve(STT_DIR);
+    }
+
+    public static Path libsDir() {
+        return sttDir().resolve("libs");
+    }
+
+    public static Path voskJar() {
+        return libsDir().resolve("vosk-" + VOSK_VERSION + ".jar");
+    }
+
+    public static Path jnaJar() {
+        return libsDir().resolve("jna-" + JNA_VERSION + ".jar");
+    }
+
+    public static Path nativesDir() {
+        return sttDir().resolve("natives");
+    }
+
+    public static Path modelDir(final String language) {
+        return sttDir().resolve("models").resolve(language);
+    }
+
+    public static boolean areLibsDownloaded() {
+        return Files.exists(voskJar()) && Files.exists(jnaJar());
+    }
+
+    public static boolean isModelDownloaded(final String language) {
+        final Path dir = modelDir(language);
+        return Files.isDirectory(dir) && Files.exists(dir.resolve("conf").resolve("model.conf"));
+    }
+
+    /** Downloads the Vosk + JNA jars (if not cached). Call from a background thread. */
+    public static boolean downloadLibs() {
+        if (areLibsDownloaded()) {
+            return true;
+        }
+        try {
+            Files.createDirectories(libsDir());
+            LOGGER.info("STT: downloading Vosk jar...");
+            download(MAVEN_CENTRAL + "/com/alphacephei/vosk/" + VOSK_VERSION
+                + "/vosk-" + VOSK_VERSION + ".jar", voskJar());
+            LOGGER.info("STT: downloading JNA jar...");
+            download(MAVEN_CENTRAL + "/net/java/dev/jna/jna/" + JNA_VERSION
+                + "/jna-" + JNA_VERSION + ".jar", jnaJar());
+            LOGGER.info("STT: libs downloaded");
+            return areLibsDownloaded();
+        } catch (final Exception e) {
+            LOGGER.error("STT: failed to download libs", e);
+            return false;
+        }
+    }
+
+    /** Extracts the platform native lib from the Vosk jar. Call from a background thread. */
+    public static boolean extractNativeLib() {
+        try {
+            final Path natives = nativesDir();
+            Files.createDirectories(natives);
+            final String platformPath = nativeLibPathInJar();
+            if (platformPath == null) {
+                LOGGER.error("STT: no native lib for this platform");
+                return false;
+            }
+            final Path target = natives.resolve(new File(platformPath).getName());
+            if (Files.exists(target)) {
+                return true;
+            }
+            LOGGER.info("STT: extracting native lib {} ...", platformPath);
+            try (final ZipInputStream zis = new ZipInputStream(Files.newInputStream(voskJar()))) {
+                ZipEntry entry;
+                while ((entry = zis.getNextEntry()) != null) {
+                    if (entry.getName().equals(platformPath)) {
+                        Files.copy(zis, target, StandardCopyOption.REPLACE_EXISTING);
+                        break;
+                    }
+                }
+            }
+            LOGGER.info("STT: native lib extracted to {}", target);
+            return Files.exists(target);
+        } catch (final Exception e) {
+            LOGGER.error("STT: failed to extract native lib", e);
+            return false;
+        }
+    }
+
+    /** Downloads + extracts the speech model for the language. Call from a background thread. */
+    public static boolean downloadModel(final String language) {
+        if (isModelDownloaded(language)) {
+            return true;
+        }
+        try {
+            final String modelZipName = modelNameForLanguage(language);
+            if (modelZipName == null) {
+                LOGGER.error("STT: no model for language '{}'", language);
+                return false;
+            }
+            final Path zipPath = sttDir().resolve(modelZipName);
+            if (!Files.exists(zipPath)) {
+                LOGGER.info("STT: downloading model {} ...", modelZipName);
+                download(VOSK_MODELS_BASE + "/" + modelZipName, zipPath);
+            }
+            final Path target = modelDir(language);
+            Files.createDirectories(target.getParent());
+            LOGGER.info("STT: extracting model to {} ...", target);
+            extractZip(zipPath, target);
+            Files.deleteIfExists(zipPath);
+            LOGGER.info("STT: model ready");
+            return isModelDownloaded(language);
+        } catch (final Exception e) {
+            LOGGER.error("STT: failed to download model for '{}'", language, e);
+            return false;
+        }
+    }
+
+    private static String modelNameForLanguage(final String language) {
+        if (language == null) {
+            return null;
+        }
+        return switch (language.toLowerCase()) {
+            case "en-us", "en_us", "english", "en" -> "vosk-model-small-en-us-0.15.zip";
+            case "en-gb", "en_gb", "british" -> "vosk-model-small-en-us-0.15.zip";
+            case "en-in", "en_in", "indian" -> "vosk-model-small-en-in-0.4.zip";
+            case "de", "de-de", "german" -> "vosk-model-small-de-0.15.zip";
+            case "fr", "fr-fr", "french" -> "vosk-model-small-fr-0.22.zip";
+            case "es", "es-es", "spanish" -> "vosk-model-small-es-0.42.zip";
+            case "it", "it-it", "italian" -> "vosk-model-small-it-0.22.zip";
+            case "ja", "ja-jp", "japanese" -> "vosk-model-small-ja-0.22.zip";
+            case "ko", "ko-kr", "korean" -> "vosk-model-small-ko-0.22.zip";
+            case "cn", "zh", "zh-cn", "chinese" -> "vosk-model-small-cn-0.22.zip";
+            case "ru", "ru-ru", "russian" -> "vosk-model-small-ru-0.22.zip";
+            case "pt", "pt-br", "portuguese" -> "vosk-model-small-pt-0.3.zip";
+            case "nl", "nl-nl", "dutch" -> "vosk-model-small-nl-0.4.zip";
+            case "pl", "pl-pl", "polish" -> "vosk-model-small-pl-0.42.zip";
+            case "tr", "tr-tr", "turkish" -> "vosk-model-small-tr-0.3.zip";
+            case "vi", "vi-vn", "vietnamese" -> "vosk-model-small-vi-0.4.zip";
+            default -> null;
+        };
+    }
+
+    private static String nativeLibPathInJar() {
+        final String os = System.getProperty("os.name").toLowerCase();
+        final String arch = System.getProperty("os.arch").toLowerCase();
+        if (os.contains("mac") || os.contains("darwin")) {
+            return "darwin/libvosk.dylib";
+        }
+        if (os.contains("win")) {
+            return "win32-x86-64/libvosk.dll";
+        }
+        if (os.contains("linux")) {
+            return arch.contains("aarch64") || arch.contains("arm64")
+                ? "linux-aarch64/libvosk.so" : "linux-x86-64/libvosk.so";
+        }
+        return null;
+    }
+
+    private static void download(final String url, final Path target)
+            throws IOException, InterruptedException {
+        final HttpClient client = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(30))
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
+        final HttpRequest request = HttpRequest.newBuilder()
+            .uri(URI.create(url))
+            .timeout(Duration.ofMinutes(5))
+            .GET()
+            .build();
+        final HttpResponse<InputStream> response = client.send(request,
+            HttpResponse.BodyHandlers.ofInputStream());
+        if (response.statusCode() != 200) {
+            throw new IOException("HTTP " + response.statusCode() + " for " + url);
+        }
+        Files.createDirectories(target.getParent());
+        try (final InputStream in = response.body();
+             final FileOutputStream out = new FileOutputStream(target.toFile())) {
+            in.transferTo(out);
+        }
+    }
+
+    private static void extractZip(final Path zipPath, final Path targetDir) throws IOException {
+        try (final ZipInputStream zis = new ZipInputStream(Files.newInputStream(zipPath))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                final Path out = targetDir.resolve(entry.getName()).normalize();
+                if (!out.startsWith(targetDir)) {
+                    continue; // zip-slip guard
+                }
+                if (entry.isDirectory()) {
+                    Files.createDirectories(out);
+                } else {
+                    Files.createDirectories(out.getParent());
+                    Files.copy(zis, out, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
+    }
+}

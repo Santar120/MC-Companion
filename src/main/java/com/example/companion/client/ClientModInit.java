@@ -30,5 +30,10 @@ public final class ClientModInit {
 
         // Overhead speech-bubble renderer for companion speech.
         CompanionSpeechBubbles.init();
+
+        // Push-to-talk speech-to-text (only active when enabled in config).
+        com.example.companion.client.stt.SttClientEvents.init();
+        // If voice input is enabled, kick off the one-time download of the Vosk libs + model.
+        com.example.companion.client.stt.SttController.prefetchIfEnabled();
     }
 }
