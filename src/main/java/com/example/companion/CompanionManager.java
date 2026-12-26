@@ -689,6 +689,17 @@ public final class CompanionManager {
         } else {
             respawnPos = level.getRespawnData().globalPos().pos();
         }
+
+        // Announce the death in chat (so it's not confusing — the companion vanishes and reappears
+        // elsewhere). Tells the player the companion's name and where it's respawning.
+        final String companionName = dead.getCustomName() != null
+            ? dead.getCustomName().getString() : "Companion";
+        server.getPlayerList().broadcastSystemMessage(
+            net.minecraft.network.chat.Component.literal(
+                "[Companion] " + companionName + " was defeated! It's respawning at "
+                    + respawnPos.toShortString() + " — walk there to pick up where you left off "
+                    + "(its memory is intact)."),
+            false);
         // Snap to a safe Y (surface) so it doesn't respawn inside the ground.
         final int safeY = level.getHeight(
             net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,

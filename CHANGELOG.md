@@ -35,6 +35,9 @@ All notable changes to this project will be documented in this file.
   nearby monsters target it), so guarding is a real fight. The guard job now **fights creepers** too
   (approaching + striking fast to kill them before they detonate) instead of avoiding them — it only
   backs off from a creeper whose fuse is already lit (about to explode).
+- **Death message in chat** — when the companion is defeated, a chat message announces it and where
+  it's respawning (so it's not confusing when it vanishes and reappears elsewhere). Its memory is
+  intact — it keeps the same ID and conversation, so you can pick up where you left off.
 - **TTS queue** — speech messages now play one at a time in order instead of overlapping, so the
   companion's voice is clean even when several messages arrive quickly.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and
