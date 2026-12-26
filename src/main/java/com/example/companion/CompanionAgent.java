@@ -516,19 +516,41 @@ public final class CompanionAgent {
         return "Gave you " + given + " x " + itemArg + ". It's at your feet — pick it up!";
     }
 
-    /** Spawns an item stack at the player's feet as a dropped item entity (so they pick it up). */
+    /**
+     * Drops an item stack in front of the player as item entity/entities (so they see it and can pick
+     * it up). The stack is split into max-stack-size chunks (a 98-log give becomes two drops, not one
+     * oversized entity), and each drop is placed ~1 block in front of the player (along their look
+     * direction) at foot level, with a small toss so it's clearly visible.
+     */
     private static void spawnItemAtPlayer(final net.minecraft.server.level.ServerPlayer player,
                                           final net.minecraft.world.item.ItemStack stack) {
         if (stack.isEmpty()) {
             return;
         }
-        final net.minecraft.world.entity.item.ItemEntity drop = new net.minecraft.world.entity.item.ItemEntity(
-            player.level(), player.getX(), player.getY() + 0.5, player.getZ(), stack);
-        // Small upward toss + a little randomness so it doesn't clip into the ground.
-        drop.setDeltaMovement((player.getRandom().nextDouble() - 0.5) * 0.1, 0.1,
-            (player.getRandom().nextDouble() - 0.5) * 0.1);
-        drop.setPickUpDelay(0); // The player can pick it up right away.
-        player.level().addFreshEntity(drop);
+        // A point ~1 block in front of the player (along their horizontal look direction), at foot level.
+        final net.minecraft.world.phys.Vec3 look = net.minecraft.world.phys.Vec3.directionFromRotation(
+            player.getXRot(), player.getYRot());
+        final double frontX = player.getX() + look.x * 1.0;
+        final double frontZ = player.getZ() + look.z * 1.0;
+        final double footY = player.getY() + 0.25;
+
+        // Split into max-stack-size chunks so no single entity is oversized (which can fail to render
+        // or pick up correctly).
+        int remaining = stack.getCount();
+        final int maxStack = stack.getMaxStackSize();
+        final net.minecraft.world.item.Item item = stack.getItem();
+        while (remaining > 0) {
+            final int count = Math.min(maxStack, remaining);
+            final net.minecraft.world.item.ItemStack chunk = new net.minecraft.world.item.ItemStack(item, count);
+            final net.minecraft.world.entity.item.ItemEntity drop = new net.minecraft.world.entity.item.ItemEntity(
+                player.level(), frontX, footY, frontZ, chunk);
+            // Small upward toss + a little randomness so it doesn't clip into the ground and is visible.
+            drop.setDeltaMovement((player.getRandom().nextDouble() - 0.5) * 0.1, 0.15,
+                (player.getRandom().nextDouble() - 0.5) * 0.1);
+            drop.setPickUpDelay(0); // The player can pick it up right away.
+            player.level().addFreshEntity(drop);
+            remaining -= count;
+        }
     }
 
     /** Builds the OpenAI-wire message list: system prompt + history. */
