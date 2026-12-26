@@ -533,6 +533,46 @@ one shared *pattern* with per-job signatures.
 
 ---
 
+## Community feature requests (planned, not built)
+
+These are ideas the community has asked for. They are **not implemented** — recorded here so they
+can be picked up later, and so the design questions are captured before any work starts.
+
+### Multi-companion support (requested)
+
+**The idea:** support more than one companion at the same time. The current single-companion design
+was a deliberate MVP choice (full context window, no crosstalk), but the LLM surface is now small
+enough that running several companions in parallel is feasible.
+
+**The open design questions (community input wanted):**
+
+1. **Multiple APIs / multiple models?** Some server owners may want companions backed by *different*
+   providers — e.g. one companion on OpenAI, another on Gemini, another on a local model. That means
+   per-companion LLM endpoint + API key + model selection, not one global setting.
+2. **Multiple companions on the SAME API?** If the provider supports parallel requests, several
+   companions could share one endpoint/key (simpler config, but they share rate limits).
+3. **Multiple machines?** Two very powerful models may warrant two separate servers/machines, each
+   running its own companion. This is really a deployment question (run two server instances) rather
+   than a mod feature, but worth noting.
+4. **Naming:** companions should be individually renameable (the name is already per-companion via
+   the spawn config / `set_name`), so "rename it respectively" is mostly solved — but the LLM
+   *profile* (which API/model) would need to be per-companion too.
+
+**What it would take (rough):**
+- Per-companion state: each companion already has its own `CompanionAgent` + `CompanionState` +
+  conversation memory, so the conversation layer is already per-companion. The main work is making
+  the **LLM endpoint/model configurable per companion** instead of globally.
+- Spawn management: a way to spawn/name/assign multiple companions (currently one auto-spawn).
+- Avoiding crosstalk: each companion's conversation stays separate (already true), but job
+  coordination (e.g. two companions mining the same quarry) would need care.
+- Config: a list of companion profiles (name, personality, API endpoint, key, model) rather than a
+  single set of LLM settings.
+
+**Status:** *Requested — not started.* Depends on community interest and which of the above routes
+they prefer.
+
+---
+
 ## Summary
 
 The first mod was a **successful experiment** — it taught us exactly what LLMs can and can't do

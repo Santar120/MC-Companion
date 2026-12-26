@@ -79,13 +79,35 @@ or swings a pickaxe — the code does that.
 - **Image `sight`** — a true first-person view from the companion's eyes (needs a vision model)
 - **Text `peek`** — a textual sense of surroundings (positions, health, nearby entities)
 - **Speech bubbles** — overhead bubbles, or paste into chat (configurable)
+- **Proximity bubbles** — bubbles show for nearby players; farther players get it in chat
 - **Conversation-driven designation** — "this is our farm", "follow me", "we're looking for diamonds"
+
+**Voice (v0.3.0):**
+- **Push-to-talk voice input (STT)** — hold a key to speak; your voice is transcribed offline via
+  Vosk (auto-downloaded, no manual setup) and sent to the companion
+- **Model accuracy tiers** — small (~40MB, fast) / medium (~130MB) / large (1.5GB+, best)
+- **On-screen listening indicator** — a red XP-style bar fills with mic activity + live partial text
+- **Review before sending** — preview the transcribed message with a countdown; hold to redo, tap to cancel
+- **Text-to-speech (TTS)** — the companion speaks aloud using your OS's built-in voice (macOS/Windows/Linux)
+- **TTS voice selection + spatial audio** — pick your macOS voice; speech is spatialized by distance/position
 
 **Quality of life:**
 - In-game **config screen** (Mods → Companion → Config) — LLM settings + auto-spawn, no file editing
 - **Auto-spawn** — the companion spawns automatically on world load (configurable name/personality)
 - **Custom skin** — drop a `skin.png` into `config/companion/` and the companion uses it
 - `/companion spawn` / `/companion personality` commands (for debugging/creative)
+
+---
+
+## Planned / requested features
+
+These are community-requested ideas that are **not yet implemented**. See [PLANNING.md](PLANNING.md)
+for the full design discussion.
+
+- **Multi-companion support** — run several companions at once. The open questions (which the
+  community can weigh in on): multiple APIs/models per companion (e.g. one on OpenAI, one on
+  Gemini), multiple companions sharing one API, or multiple machines each running their own.
+  Open an issue if you'd like this — feedback on the design direction is welcome.
 
 ---
 
