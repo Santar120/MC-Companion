@@ -459,8 +459,13 @@ public final class CompanionConfigScreen extends Screen {
         this.saveCurrentPageValues();
         CompanionConfig.SPEC.save();
         // If voice input just got enabled, kick off the one-time speech-file download right away
-        // (no reboot needed). No-op when it's disabled or already prepared.
-        com.example.companion.client.stt.SttController.prefetchIfEnabled();
+        // (no reboot needed). No-op when it's disabled or already prepared. Wrapped in try/catch so
+        // a classloader hiccup here can never crash the game when closing the config screen.
+        try {
+            com.example.companion.client.stt.SttController.prefetchIfEnabled();
+        } catch (final Throwable t) {
+            // Ignore — the prefetch is best-effort; it'll retry on the next key press / launch.
+        }
         this.minecraft.gui.setScreen(this.parent);
     }
 
