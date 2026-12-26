@@ -102,8 +102,8 @@ public final class CompanionConfig {
             .comment("The OS TTS voice to use (macOS only; leave blank for your system default). Use 'say -v ?' in Terminal to list available voices. Default blank (system default).")
             .define("ttsVoice", "");
         TTS_SPATIAL = builder
-            .comment("EXPERIMENTAL (macOS only): when true, the companion's TTS is played as a 3D positional sound (volume + left/right panning react to your position relative to the companion). This uses OpenAL and has caused crashes on some setups, so it's OFF by default — enable only if you want to try the 3D audio. Default false.")
-            .define("ttsSpatial", false);
+            .comment("When true, the companion's TTS is played as a 3D positional sound through Minecraft's audio pipeline (volume + left/right panning react to your position relative to the companion — walk around it and hear it on the left/right, louder/quieter). Uses headphones for the best effect. Default true.")
+            .define("ttsSpatial", true);
         TTS_PATCH_LAUNCHER = builder
             .comment("WARNING (macOS only): the official Minecraft Launcher lacks microphone permission, so voice input returns silence. When enabled, this patches the launcher's Info.plist (adds NSMicrophoneUsageDescription), strips its code signature, and re-signs it ad-hoc so macOS will prompt for mic access. This MODIFIES your launcher on disk. A launcher update will undo the patch — it will NOT auto-re-patch; toggle this OFF and ON again to re-patch. NOTE: after patching, the launcher may ask for your Microsoft credentials a few times — just click through them all; it works after that. Only enable if you understand this. Default false.")
             .define("ttsPatchLauncher", false);

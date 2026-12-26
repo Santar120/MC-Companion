@@ -89,7 +89,9 @@ or swings a pickaxe — the code does that.
 - **On-screen listening indicator** — a red XP-style bar fills with mic activity + live partial text
 - **Review before sending** — preview the transcribed message with a countdown; hold to redo, tap to cancel
 - **Text-to-speech (TTS)** — the companion speaks aloud using your OS's built-in voice (macOS/Windows/Linux)
-- **TTS voice selection + spatial audio** — pick your macOS voice; speech is spatialized by distance/position
+- **TTS voice selection + 3D spatial audio** — pick your macOS voice; the companion's speech plays
+  as a true 3D positional sound (walk around it and hear it on the left/right, louder/quieter by
+  distance — headphones recommended)
 
 > **⚠️ macOS microphone note:** The official Minecraft Launcher is not packaged with a microphone
 > usage description / entitlement, so on macOS the game **cannot request mic access** — the mic
