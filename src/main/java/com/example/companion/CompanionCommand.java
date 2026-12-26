@@ -67,35 +67,8 @@ public final class CompanionCommand {
         RegisterCommandsEvent.BUS.addListener(event ->
             event.getDispatcher().register(Commands.literal("dm")
                 .then(Commands.argument("name", StringArgument.word())
-                    // Tab-completion: suggest the names of companions in the world (so you don't have
-                    // to remember/type the exact name).
-                    .suggests(CompanionCommand.suggestCompanionNames())
                     .then(Commands.argument("message", StringArgument.greedyString())
                         .executes(CompanionCommand::directMessage)))));
-    }
-
-    /**
-     * Tab-completion for the {@code /dm <name>} argument: suggests the custom names of all companions
-     * (Mannequins with companion state) in the world, so the player can tab-complete the name.
-     */
-    private static com.mojang.brigadier.suggestion.SuggestionProvider<CommandSourceStack>
-            suggestCompanionNames() {
-        return (ctx, builder) -> {
-            final CommandSourceStack source = ctx.getSource();
-            final net.minecraft.server.MinecraftServer server = source.getServer();
-            if (server != null) {
-                for (final net.minecraft.server.level.ServerLevel level : server.getAllLevels()) {
-                    for (final net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
-                        if (entity instanceof Mannequin mannequin
-                                && CompanionManager.getState(mannequin.getUUID()) != null
-                                && mannequin.getCustomName() != null) {
-                            builder.suggest(mannequin.getCustomName().getString());
-                        }
-                    }
-                }
-            }
-            return builder.buildFuture();
-        };
     }
 
     /** {@code /dm <name> <message>} — privately message a companion (reply is a DM to the sender). */

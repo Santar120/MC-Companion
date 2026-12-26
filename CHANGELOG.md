@@ -70,7 +70,7 @@ All notable changes to this project will be documented in this file.
   is warmed up in the background so your **first push-to-talk is instant** (no frame hitch).
 - **Reliable replies** — if the AI responds with plain text instead of using its "say" tool, the
   reply is still delivered (DM for `/dm`, public bubble/chat otherwise), so the companion always
-  answers. The `/dm` command also **tab-completes companion names** now.
+  answers.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and
   works (faster when sprinting or working a job). It eats food from its inventory automatically when
   hungry. It will **never starve to death** — at 0 hunger it just moves slower (slowness effect) and
