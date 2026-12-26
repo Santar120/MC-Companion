@@ -91,6 +91,15 @@ or swings a pickaxe — the code does that.
 - **Text-to-speech (TTS)** — the companion speaks aloud using your OS's built-in voice (macOS/Windows/Linux)
 - **TTS voice selection + spatial audio** — pick your macOS voice; speech is spatialized by distance/position
 
+> **⚠️ macOS microphone note:** The official Minecraft Launcher is not packaged with a microphone
+> usage description / entitlement, so on macOS the game **cannot request mic access** — the mic
+> returns silence and no permission prompt appears (this is a known Mojang packaging gap, not a bug
+> in this mod). If you see "No microphone audio detected" while holding the push-to-talk key, that's
+> the cause. **Workaround:** use a launcher that is a proper signed app bundle and can be granted mic
+> access (e.g. [PrismLauncher](https://prismlauncher.org/)), grant it microphone permission in
+> System Settings → Privacy & Security → Microphone, and STT will work. Windows and Linux are
+> unaffected.
+
 **Quality of life:**
 - In-game **config screen** (Mods → Companion → Config) — LLM settings + auto-spawn, no file editing
 - **Auto-spawn** — the companion spawns automatically on world load (configurable name/personality)

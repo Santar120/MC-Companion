@@ -36,6 +36,13 @@ public final class MicCapture {
     /** Last logged level, used to throttle the debug logging. */
     private static float lastLoggedLevel = -1.0f;
 
+    /**
+     * How long (ms) the mic has been capturing with NO audible activity. If this stays high while
+     * the user is holding the push-to-talk key, it almost always means macOS denied mic permission
+     * (CoreAudio feeds silence instead of an error). Used to show a friendly on-screen notice.
+     */
+    private static volatile long silentSinceMs = 0L;
+
     private MicCapture() {}
 
     /** Starts capturing mic audio into a buffer. Call when the push-to-talk key is pressed. */
@@ -60,6 +67,7 @@ public final class MicCapture {
             level = 0.0f;
             noiseFloor = 0.0;
             lastLoggedLevel = -1.0f;
+            silentSinceMs = System.currentTimeMillis();
             capturing = true;
             captureThread = new Thread(() -> {
                 final byte[] chunk = new byte[BUFFER_CHUNK];
@@ -71,7 +79,12 @@ public final class MicCapture {
                                 buffer.add(chunk[i]);
                             }
                         }
-                        level = computeLevel(chunk, read);
+                        final float chunkLevel = computeLevel(chunk, read);
+                        level = chunkLevel;
+                        // Reset the silence timer whenever we hear actual audio.
+                        if (chunkLevel > 0.02f) {
+                            silentSinceMs = System.currentTimeMillis();
+                        }
                         // Feed the chunk to the live recognizer for on-screen partial transcription.
                         final byte[] copy = new byte[read];
                         System.arraycopy(chunk, 0, copy, 0, read);
@@ -128,6 +141,15 @@ public final class MicCapture {
     /** The recent mic activity level (0..1), for the on-screen listening indicator. */
     public static float getLevel() {
         return capturing ? level : 0.0f;
+    }
+
+    /**
+     * How long (ms) the mic has been capturing with no audible activity. A high value while the
+     * push-to-talk key is held almost always means the OS denied mic permission (silence instead of
+     * an error). Returns 0 when not capturing.
+     */
+    public static long getSilentDurationMs() {
+        return capturing ? System.currentTimeMillis() - silentSinceMs : 0L;
     }
 
     /**

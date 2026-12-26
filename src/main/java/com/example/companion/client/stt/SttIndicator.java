@@ -91,6 +91,40 @@ public final class SttIndicator {
                     centerX + textWidth / 2 + 3, textY + 10, 0x90000000);
                 graphics.text(mc.font, text, centerX - textWidth / 2, textY, 0xFFFFE0E0);
             }
+
+            // 4. If the mic has been silent for a while while the key is held, show a friendly
+            //    notice — this almost always means the OS denied mic permission (silence, not error).
+            final long silentMs = MicCapture.getSilentDurationMs();
+            if (silentMs > 2500) {
+                drawMicPermissionNotice(graphics, mc, centerX, barY);
+            }
+        }
+
+        /**
+         * Draws a friendly notice explaining that the microphone appears to be blocked by the OS
+         * (e.g. macOS denied mic permission). Shown when the mic has been silent for a couple of
+         * seconds while the push-to-talk key is held.
+         */
+        private void drawMicPermissionNotice(final GuiGraphicsExtractor graphics, final Minecraft mc,
+                                             final int centerX, final int barY) {
+            final String line1 = "No microphone audio detected.";
+            final String line2 = "Your OS may have blocked mic access (macOS: the Minecraft";
+            final String line3 = "launcher lacks mic permission). Check Privacy & Security.";
+            final int lineHeight = 10;
+            final int padding = 4;
+            final int boxWidth = Math.max(mc.font.width(line1),
+                Math.max(mc.font.width(line2), mc.font.width(line3))) + padding * 2;
+            final int boxHeight = lineHeight * 3 + padding * 2;
+            final int boxY = barY - boxHeight - 16;
+            final int boxX = centerX - boxWidth / 2;
+
+            // Border, then translucent dark fill.
+            graphics.fill(boxX - 1, boxY - 1, boxX + boxWidth + 1, boxY + boxHeight + 1, 0xC0FFAA00);
+            graphics.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xC0101418);
+
+            graphics.text(mc.font, line1, centerX - mc.font.width(line1) / 2, boxY + padding, 0xFFFFAA00);
+            graphics.text(mc.font, line2, centerX - mc.font.width(line2) / 2, boxY + padding + lineHeight, 0xFFFFFFFF);
+            graphics.text(mc.font, line3, centerX - mc.font.width(line3) / 2, boxY + padding + lineHeight * 2, 0xFFFFFFFF);
         }
 
         /**
