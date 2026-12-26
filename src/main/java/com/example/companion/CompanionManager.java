@@ -200,6 +200,11 @@ public final class CompanionManager {
                     ? findLinkedBrain(hungerLevel, companion.getUUID()) : null;
             HungerSystem.tick(server, companion, state, hungerBrain);
 
+            // Combat targeting: make nearby hostiles target the companion so it's a real combat
+            // participant (guarding is meaningful — mobs come at it). Without this, vanilla mobs
+            // ignore the companion (they target players only).
+            CombatTargeting.tick(server, companion, hungerBrain);
+
             // Tick the active job's autonomous process (e.g. fishing) every server tick, independent
             // of LLM turns. Jobs are pure code — no LLM involved.
             tickActiveJob(server, companion, state);

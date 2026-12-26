@@ -29,6 +29,12 @@ All notable changes to this project will be documented in this file.
   "everything," and it drops the item(s) at your feet for you to pick up. Supports an optional
   **quantity** ("give me 20 oak logs" drops exactly 20); with no number it gives a single stack
   instead of dumping the whole haul.
+- **`snap_to_block` tool** — centers the companion on the block it's standing on (and faces the
+  player) so you can build around it without it being off-center.
+- **Real combat** — the companion is now a target hostiles actually attack (a lightweight taunt makes
+  nearby monsters target it), so guarding is a real fight. The guard job now **fights creepers** too
+  (approaching + striking fast to kill them before they detonate) instead of avoiding them — it only
+  backs off from a creeper whose fuse is already lit (about to explode).
 - **TTS queue** — speech messages now play one at a time in order instead of overlapping, so the
   companion's voice is clean even when several messages arrive quickly.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and

@@ -11,12 +11,13 @@ import net.minecraft.world.phys.Vec3;
 /**
  * The guard job: proactive defense of the home area. Each server tick it looks for nearby hostile
  * monsters and, if one is close, moves toward it and attacks it. This is the companion's
- * "protect the home" behavior — it won't be attacked by default (hostiles target players only in
- * this setup), so it defends proactively.
+ * "protect the home" behavior.
  *
- * <p>Per the design: it kills hostiles like zombies and skeletons, but <b>not creepers</b> —
- * creepers explode, so engaging one at melee range would hurt the companion and the home. It
- * keeps its distance from creepers instead.</p>
+ * <p>It fights hostiles like zombies, skeletons, AND creepers — approaching and striking fast to
+ * kill them (creepers before they can detonate). The one exception: an <b>ignited</b> creeper (fuse
+ * already lit, about to explode) is backed off from rather than meleeed, since it would detonate at
+ * melee range. Mobs are made to target the companion by {@link com.example.companion.CombatTargeting},
+ * so guarding is a real fight (the companion can be attacked and must defend or flee).</p>
  */
 public final class GuardJob {
 
@@ -30,8 +31,13 @@ public final class GuardJob {
      * harder than a wooden one, like a player. See {@link #attackDamage}.
      */
     private static final float BASE_HAND_DAMAGE = 2.0F;
-    /** Creepers are never engaged at melee range (they explode); the companion avoids them. */
-    private static final double CREEPER_AVOID_RANGE = 8.0;
+    /**
+     * Range (blocks) within which the companion backs off from an <b>ignited</b> creeper (fuse lit —
+     * about to explode) instead of meleeing it. The companion still fights non-ignited creepers
+     * (approaching + striking fast to kill them before they detonate); it only flees when one is
+     * actively about to blow.
+     */
+    private static final double CREEPER_FLEE_RANGE = 5.0;
 
     /** A short status for {@code view_job} (the live detail comes from ticking). */
     public String status() {
@@ -52,19 +58,22 @@ public final class GuardJob {
         final AABB area = face.getBoundingBox().inflate(ENGAGE_RANGE, ENGAGE_RANGE, ENGAGE_RANGE);
         Monster nearestHostile = null;
         double nearestDistSqr = ENGAGE_RANGE * ENGAGE_RANGE;
-        Creeper nearestCreeper = null;
-        double nearestCreeperDistSqr = CREEPER_AVOID_RANGE * CREEPER_AVOID_RANGE;
+        // The nearest IGNITED creeper (fuse lit — about to explode). We back off from these rather
+        // than melee them (they'd detonate at melee range).
+        Creeper nearestIgnitedCreeper = null;
+        double nearestIgnitedDistSqr = Double.MAX_VALUE;
 
         for (final LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, area,
                 e -> !e.isDeadOrDying() && e.isAlive())) {
-            if (entity instanceof Creeper creeper) {
-                final double d = face.distanceToSqr(creeper);
-                if (d < nearestCreeperDistSqr) {
-                    nearestCreeperDistSqr = d;
-                    nearestCreeper = creeper;
-                }
-            } else if (entity instanceof Monster monster) {
+            if (entity instanceof Monster monster) {
                 final double d = face.distanceToSqr(monster);
+                // Track the nearest ignited creeper separately (to back off from it).
+                if (monster instanceof Creeper creeper && creeper.isIgnited()) {
+                    if (d < nearestIgnitedDistSqr) {
+                        nearestIgnitedDistSqr = d;
+                        nearestIgnitedCreeper = creeper;
+                    }
+                }
                 if (d < nearestDistSqr) {
                     nearestDistSqr = d;
                     nearestHostile = monster;
@@ -72,13 +81,15 @@ public final class GuardJob {
             }
         }
 
-        // If a creeper is very close, back away from it (don't melee an exploding enemy).
-        if (nearestCreeper != null && face.distanceTo(nearestCreeper) < CREEPER_AVOID_RANGE
-            && (nearestHostile == null || face.distanceToSqr(nearestCreeper) < nearestDistSqr)) {
-            final Vec3 away = face.position().subtract(nearestCreeper.position()).normalize();
+        // If an IGNITED creeper (about to blow) is close, back away from it rather than melee it —
+        // it would detonate at melee range and hurt the companion / the base. Once it's no longer
+        // ignited (or gone), resume fighting.
+        if (nearestIgnitedCreeper != null
+            && face.distanceTo(nearestIgnitedCreeper) < CREEPER_FLEE_RANGE) {
+            final Vec3 away = face.position().subtract(nearestIgnitedCreeper.position()).normalize();
             brain.getNavigation().moveTo(
-                face.getX() + away.x * 6.0, face.getY(), face.getZ() + away.z * 6.0, 1.2);
-            return "guarding (keeping away from a creeper)";
+                face.getX() + away.x * 6.0, face.getY(), face.getZ() + away.z * 6.0, 1.3);
+            return "guarding (backing off from an exploding creeper!)";
         }
 
         if (nearestHostile == null) {
