@@ -99,6 +99,10 @@ public final class CompanionManager {
         // Stop the local skin server on shutdown (so it doesn't linger).
         ServerStoppingEvent.BUS.addListener(CompanionManager::onServerStopping);
 
+        // On world start, re-send LoadSkin for any companion Mannequin present (covers resume, where
+        // the companion is restored/a leftover and needs its local skin applied).
+        net.minecraftforge.event.server.ServerStartedEvent.BUS.addListener(CompanionManager::onServerStarted);
+
         // Death handling: respawn the companion at its bed/spawn point with memories intact.
         LivingDeathEvent.BUS.addListener(CompanionManager::onLivingDeath);
 
@@ -509,6 +513,25 @@ public final class CompanionManager {
      * first online player when the world finishes loading. This is the config-page replacement for
      * the in-game {@code /companion spawn} command (which is kept for debugging/creative).
      */
+    /**
+     * On world start, re-send LoadSkin for any companion Mannequin present in the world (after a
+     * short delay so the client is ready). This covers resume, where the companion is restored from
+     * memory or is a leftover, and needs its local skin applied.
+     */
+    private static void onServerStarted(final net.minecraftforge.event.server.ServerStartedEvent event) {
+        final MinecraftServer server = event.getServer();
+        // Delay a few ticks so the client has connected and is ready to receive the packet.
+        server.execute(() -> {
+            for (final ServerLevel level : server.getAllLevels()) {
+                for (final net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+                    if (entity instanceof Mannequin mannequin && hasCompanionMemory(server, mannequin.getUUID())) {
+                        com.example.companion.network.CompanionSpeechPacket.sendLoadSkin(mannequin);
+                    }
+                }
+            }
+        });
+    }
+
     /** Stops the local skin server when the server shuts down (so it doesn't linger). */
     private static void onServerStopping(final ServerStoppingEvent event) {
         // Clear per-world state so a new world starts fresh (otherwise the old companion's state
