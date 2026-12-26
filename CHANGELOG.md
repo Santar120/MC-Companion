@@ -2,6 +2,57 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] - 2026-12-26
+
+The **voice update** — push-to-talk speech-to-text input and text-to-speech output, including true
+3D positional audio.
+
+### Added — Speech-to-Text (push-to-talk voice input)
+- **Hold a key to talk** to the companion — your voice is transcribed offline via Vosk and sent as a
+  chat message, so the companion hears and replies to it.
+- **Auto-download** — enabling voice input automatically downloads the Vosk engine + speech model
+  into `config/companion/stt/` (no manual setup). A "Download model now" button with a live
+  percentage is on the Voice config page.
+- **Model accuracy tiers** — small (~40MB, fast) / medium (~130MB) / large (1.5GB+, best), via a
+  cycling toggle button. Languages without a medium/large model fall back to small.
+- **On-screen listening indicator** — a red XP-style bar that fills with mic activity (growing from
+  the center outward) while you hold the key, plus the live partial transcription above it.
+- **Review before sending** — transcribed messages are previewed with a countdown (default 5s):
+  hold the key to redo, tap once to cancel, or **double-tap to send immediately**.
+- **Configurable** — language, push-to-talk key, model size, review delay, and preview text position,
+  all on the Voice config page.
+
+### Added — Text-to-Speech
+- **The companion speaks aloud** using your OS's built-in voice (macOS `say`, Windows SAPI, Linux
+  espeak), with voice selection (macOS) and a configurable speech bubble sync.
+- **3D positional audio** — the companion's voice plays through Minecraft's own audio pipeline
+  (`ChannelAccess` + `SoundBuffer`), so volume and left/right panning react to your position: walk
+  around it and hear it on the left/right, louder/quieter by distance (headphones recommended).
+
+### Added — Other
+- **Animated "Thinking..." bubble** — shown above the companion while it processes, with cycling
+  dots, extending through the whole pipeline until it actually speaks.
+- **Proximity speech bubbles** — bubbles show for nearby players (fading by distance) and farther
+  players get the message in chat, so nothing is lost. Configurable bubble range + fade distances.
+- **macOS microphone patch** (opt-in) — the official launcher lacks mic permission; an opt-in patch
+  adds the usage description + re-signs the launcher so macOS prompts for mic access.
+
+### Fixed
+- **"NPC" nametag** — hid the vanilla Mannequin's default "NPC" description line (a second line
+  below the nametag) so only the companion's name shows.
+- **Companion actually follows** — strengthened the system prompt so the companion calls the
+  `set_job` tool when asked to follow/guard/etc. (instead of just talking about it).
+- **Chat crash** — transcribed messages are truncated to the 256-char chat limit (a long message
+  previously threw "String too big" and crashed the connection).
+- **TTS sample rate** — fixed a WAV-header offset bug that played the voice 2x fast/squeaky.
+- **Audio stops on quit** — the voice no longer keeps playing after leaving a world.
+
+### Notes
+- 3D positional audio is macOS-first for the TTS generation (`say`/`afconvert`); the playback
+  pipeline is cross-platform. Windows/Linux would only need their own TTS-to-PCM path.
+- See PLANNING.md for the full design discussion and the 3D-audio journey (the separate-OpenAL-device
+  approach vs. the winning Minecraft-pipeline approach).
+
 ## [0.2.0] - 2026-12-25
 
 ### Added
