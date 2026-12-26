@@ -23,6 +23,10 @@ All notable changes to this project will be documented in this file.
   the **quarry** mines faster with a better pickaxe, the **farm** tends faster with a better hoe, and
   the **guard** hits harder with a better sword (diamond sword > wooden sword; bare hands are weakest).
   Efficiency-enchanted tools are faster/stronger still. Tools also take wear and tear from use.
+- **`inventory` tool** — the companion can now see what it's carrying (items + counts), so it can
+  answer "how much wood do you have?" accurately instead of guessing.
+- **`give` tool** — the companion can hand you its items: ask for "your wood" (or a specific item) or
+  "everything," and it drops the item(s) at your feet for you to pick up.
 - **TTS queue** — speech messages now play one at a time in order instead of overlapping, so the
   companion's voice is clean even when several messages arrive quickly.
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and

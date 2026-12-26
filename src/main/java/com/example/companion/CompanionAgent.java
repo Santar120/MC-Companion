@@ -281,6 +281,19 @@ public final class CompanionAgent {
                 // health, nearby entities). Gives the LLM concrete spatial facts without an image.
                 yield onServerThread(() -> describeNearby());
             }
+            case "inventory" -> {
+                // Text "inventory": a listing of what the companion is currently carrying (items +
+                // counts), so it can answer "how much wood do you have?" accurately.
+                yield onServerThread(() -> describeInventory());
+            }
+            case "give" -> {
+                // Give an item to the player: a specific item (by name) or everything. The item is
+                // spawned at the player's feet (so they pick it up) — the natural "hand it over" feel.
+                final String itemArg = getStringArg(arguments, "item");
+                final boolean everything = "everything".equalsIgnoreCase(
+                    itemArg == null ? "" : itemArg) || "all".equalsIgnoreCase(itemArg == null ? "" : itemArg);
+                yield onServerThread(() -> giveToPlayer(itemArg, everything));
+            }
             case "sight" -> {
                 // Image "sight": ask the client to capture a screenshot and send it back, then
                 // attach it to the conversation as a multimodal user message (handled in runTurn).
@@ -397,6 +410,127 @@ public final class CompanionAgent {
         return sb.toString();
     }
 
+    /**
+     * Builds a textual listing of the companion's inventory (each non-empty slot: item + count), so
+     * the LLM can answer "how much wood do you have?" accurately instead of guessing.
+     */
+    private String describeInventory() {
+        final StringBuilder sb = new StringBuilder();
+        int nonEmpty = 0;
+        final StringBuilder items = new StringBuilder();
+        for (int slot = 0; slot < CompanionInventory.SIZE; slot++) {
+            final net.minecraft.world.item.ItemStack stack = CompanionInventory.getItem(companion, slot);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            nonEmpty++;
+            if (items.length() > 0) {
+                items.append(", ");
+            }
+            items.append(stack.getItem().toString()).append(" x").append(stack.getCount());
+        }
+        if (nonEmpty == 0) {
+            return "Your inventory is empty (you're carrying nothing).";
+        }
+        sb.append("Your inventory (").append(nonEmpty).append(" slot(s) used of ")
+            .append(CompanionInventory.SIZE).append("): ").append(items).append(".");
+        return sb.toString();
+    }
+
+    /**
+     * Gives an item to the nearest player: either a specific item (matched by name) or everything in
+     * the inventory. The item is spawned at the player's feet as a dropped item entity (so they pick
+     * it up) — the natural "hand it over" feel. Returns a result string for the LLM.
+     *
+     * @param itemArg    the item name to give (e.g. "oak_log"), or null/blank for everything
+     * @param everything true to give the entire inventory
+     */
+    private String giveToPlayer(final String itemArg, final boolean everything) {
+        // Find the nearest living player to give the item to.
+        net.minecraft.server.level.ServerPlayer target = null;
+        double nearestDistSqr = Double.MAX_VALUE;
+        final net.minecraft.server.MinecraftServer srv = companion.level().getServer();
+        if (srv != null) {
+            for (final net.minecraft.server.level.ServerPlayer player : srv.getPlayerList().getPlayers()) {
+                if (!player.isAlive()) {
+                    continue;
+                }
+                final double d = player.position().distanceToSqr(companion.position());
+                if (d < nearestDistSqr) {
+                    nearestDistSqr = d;
+                    target = player;
+                }
+            }
+        }
+        if (target == null) {
+            return "Error: no player nearby to give the item to.";
+        }
+
+        int given = 0;
+        final StringBuilder givenNames = new StringBuilder();
+        if (everything) {
+            // Give the entire inventory: move each non-empty slot to the player's feet.
+            for (int slot = 0; slot < CompanionInventory.SIZE; slot++) {
+                final net.minecraft.world.item.ItemStack stack = CompanionInventory.getItem(companion, slot);
+                if (stack.isEmpty()) {
+                    continue;
+                }
+                spawnItemAtPlayer(target, stack);
+                given += stack.getCount();
+                if (givenNames.length() == 0) {
+                    givenNames.append(stack.getItem().toString()).append(" x").append(stack.getCount());
+                } else if (givenNames.length() < 200) {
+                    givenNames.append(", ").append(stack.getItem().toString()).append(" x")
+                        .append(stack.getCount());
+                }
+                CompanionInventory.setItem(companion, slot, net.minecraft.world.item.ItemStack.EMPTY);
+            }
+            if (given == 0) {
+                return "I have nothing to give — my inventory is empty.";
+            }
+            return "Gave you everything I was carrying (" + given + " item(s): " + givenNames
+                + "). It's at your feet — pick it up!";
+        }
+
+        // Give a specific item: match by name (case-insensitive, partial) and give ALL matching
+        // stacks (so "give me your wood" hands over every log, not just one stack).
+        final String wanted = itemArg == null ? "" : itemArg.trim().toLowerCase();
+        if (wanted.isEmpty()) {
+            return "Error: specify which item to give (e.g. 'oak_log'), or 'everything'.";
+        }
+        for (int slot = 0; slot < CompanionInventory.SIZE; slot++) {
+            final net.minecraft.world.item.ItemStack stack = CompanionInventory.getItem(companion, slot);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            final String name = stack.getItem().toString().toLowerCase();
+            if (name.contains(wanted)) {
+                spawnItemAtPlayer(target, stack);
+                given += stack.getCount();
+                CompanionInventory.setItem(companion, slot, net.minecraft.world.item.ItemStack.EMPTY);
+            }
+        }
+        if (given == 0) {
+            return "I don't have any '" + itemArg + "' to give you.";
+        }
+        return "Gave you " + given + " x " + itemArg + ". It's at your feet — pick it up!";
+    }
+
+    /** Spawns an item stack at the player's feet as a dropped item entity (so they pick it up). */
+    private static void spawnItemAtPlayer(final net.minecraft.server.level.ServerPlayer player,
+                                          final net.minecraft.world.item.ItemStack stack) {
+        if (stack.isEmpty()) {
+            return;
+        }
+        final net.minecraft.world.entity.item.ItemEntity drop = new net.minecraft.world.entity.item.ItemEntity(
+            player.level(), player.getX(), player.getY() + 0.5, player.getZ(), stack);
+        // Small upward toss + a little randomness so it doesn't clip into the ground.
+        drop.setDeltaMovement((player.getRandom().nextDouble() - 0.5) * 0.1, 0.1,
+            (player.getRandom().nextDouble() - 0.5) * 0.1);
+        drop.setPickUpDelay(0); // The player can pick it up right away.
+        player.level().addFreshEntity(drop);
+    }
+
     /** Builds the OpenAI-wire message list: system prompt + history. */
     private List<JsonObject> buildWire() {
         final List<JsonObject> messages = new java.util.ArrayList<>();
@@ -433,7 +567,10 @@ public final class CompanionAgent {
             .append(" (").append(state.getCurrentJob().description()).append(").\n");
         sb.append("Use the 'set_job' tool to switch jobs when the conversation calls for it, and ")
             .append("'view_job' to check your current job. Use 'say' to speak to the player (it shows ")
-            .append("as a speech bubble). Use 'peek' to get a sense of your surroundings.\n");
+            .append("as a speech bubble). Use 'peek' to get a sense of your surroundings. Use ")
+            .append("'inventory' to see what you're carrying (so you can answer 'how much do you have?' ")
+            .append("accurately). Use 'give' to hand an item to the player (it appears at their feet) — ")
+            .append("e.g. when they ask for your wood, call give with item='oak_log' or item='everything'.\n");
         sb.append("IMPORTANT — actually DO things, don't just talk about them: when the player asks you ")
             .append("to follow them, guard, fish, farm, etc., you MUST call the 'set_job' tool to actually ")
             .append("switch to that job (e.g. set_job with job='follow'). Saying 'I'm following you!' in ")
@@ -495,6 +632,17 @@ public final class CompanionAgent {
             }
             """));
         tools.add(toolSpec("peek", "Get a textual sense of your immediate surroundings (positions, health, nearby entities).", "{}"));
+        tools.add(toolSpec("inventory", "See what you're currently carrying (your inventory: items and counts). Use this to answer questions like 'how much wood do you have?' accurately instead of guessing.", "{}"));
+        tools.add(toolSpec("give", "Give an item to the player (it appears at their feet for them to pick up). Use when the player asks for your items, e.g. 'give me your wood'. Pass item='everything' to hand over your whole inventory, or a specific item name like 'oak_log'.",
+            """
+            {
+              "type": "object",
+              "properties": {
+                "item": { "type": "string", "description": "The item to give: 'everything' (your whole inventory) or a specific item name (e.g. 'oak_log', 'diamond')." }
+              },
+              "required": ["item"]
+            }
+            """));
         tools.add(toolSpec("sight", "Take an actual screenshot of what you see and provide it as an image. Requires a vision-capable model.", "{}"));
         return tools;
     }
