@@ -65,6 +65,9 @@ All notable changes to this project will be documented in this file.
   secret slip as a joke or piece of gossip (occasionally, playfully), a loyal one guards them and
   never reveals them, and a neutral one keeps them reasonably. Secrets are inferred from context — no
   special command needed.
+- **STT model preloads on game start** — the speech model now preloads as soon as the game is active
+  (and the prefetch is coordinated with first use so there's no duplicate load), plus the recognizer
+  is warmed up in the background so your **first push-to-talk is instant** (no frame hitch).
 - **Hunger system** — the companion gets a player-like hunger bar that drains as it travels and
   works (faster when sprinting or working a job). It eats food from its inventory automatically when
   hungry. It will **never starve to death** — at 0 hunger it just moves slower (slowness effect) and

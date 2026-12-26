@@ -226,6 +226,31 @@ public final class VoskRuntime {
         return model != null;
     }
 
+    /**
+     * Warms up a recognizer (creates one and feeds it a tiny bit of silence) so the FIRST real
+     * push-to-talk doesn't pay the recognizer-creation cost, which can cause a frame hitch. Called
+     * during the background prefetch, right after the model loads. Best-effort — failures are
+     * ignored (the recognizer will just be created on first use instead).
+     */
+    public static void warmUpRecognizer() {
+        if (model == null || classLoader == null) {
+            return;
+        }
+        try {
+            final Class<?> recognizerClass = classLoader.loadClass("org.vosk.Recognizer");
+            final Object recognizer = recognizerClass
+                .getConstructor(model.getClass(), float.class)
+                .newInstance(model, 16000f);
+            // Feed a short burst of silence to initialize the recognizer's internal state.
+            final byte[] silence = new byte[1600]; // 50ms of 16kHz mono 16-bit silence
+            final Method acceptWaveForm = recognizerClass.getMethod("acceptWaveForm", byte[].class, int.class);
+            acceptWaveForm.invoke(recognizer, silence, silence.length);
+            LOGGER.info("STT: recognizer warmed up (first use will be instant)");
+        } catch (final Throwable t) {
+            LOGGER.debug("STT: recognizer warm-up failed (will create on first use): {}", t.toString());
+        }
+    }
+
     // ---- Live (partial) transcription during a push-to-talk hold ----
 
     /**

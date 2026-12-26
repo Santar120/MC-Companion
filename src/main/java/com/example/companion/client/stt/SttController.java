@@ -225,15 +225,24 @@ public final class SttController {
         if (!Boolean.TRUE.equals(CompanionConfig.STT_ENABLED.get())) {
             return;
         }
-        if (VoskRuntime.isReady()) {
-            return;
+        if (VoskRuntime.isReady() || initializing) {
+            return; // Already ready, or a load is already in progress (prefetch or first use).
         }
         final String language = CompanionConfig.STT_LANGUAGE.get();
         final String size = CompanionConfig.STT_MODEL_SIZE.get();
+        // Mark initializing so the key-press path (ensureVoskReadyAsync) doesn't start a duplicate
+        // load while the prefetch is running.
+        initializing = true;
         net.minecraft.util.Util.backgroundExecutor().execute(() -> {
-            LOGGER.info("STT: voice input enabled — preparing speech files (one-time download)...");
+            LOGGER.info("STT: voice input enabled — preloading speech model (one-time)...");
             final boolean ready = VoskRuntime.ensureReady(language, size);
-            LOGGER.info("STT: speech files ready={}", ready);
+            LOGGER.info("STT: speech model ready={}", ready);
+            // Warm up a recognizer so the FIRST push-to-talk doesn't pay the recognizer-creation
+            // cost (which can cause a frame hitch). Done here (background) so first use is instant.
+            if (ready) {
+                VoskRuntime.warmUpRecognizer();
+            }
+            initializing = false;
         });
     }
 
